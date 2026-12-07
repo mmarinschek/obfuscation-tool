@@ -1,0 +1,29 @@
+[
+  {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "username": "testuser",
+    "email": "john.doe@example.com",
+    "companyName": "Example Is a really nice Corp GmbH",
+    "discount": 2040303
+  },
+  {
+    "id": 2,
+    "firstName": "Jane",
+    "lastName": "Smithsonian",
+    "username": "smithjane",
+    "email": "jane.smithsonian@example.com",
+    "companyName": "Sample With a really long name Incorporated Ltd",
+    "discount": "1323042"
+  },
+  {
+    "id": 3,
+    "firstName": "Hugo",
+    "lastName": "Nothing",
+    "username": "hugonothing",
+    "email": "hugo.nothing@test.org",
+    "companyName": "BoA",
+    "discount": 1323042
+  }
+]

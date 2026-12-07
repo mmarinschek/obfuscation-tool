@@ -1,0 +1,60 @@
+package at.irian.obfuscation.api;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+public class ObfuscationConfigs {
+
+    private final Map<String, ObfuscationConfig> fileConfigMap;
+    private final String hashSeed;
+    private boolean assertTypeFits = true;
+
+    @JsonCreator
+    public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed, @JsonProperty("fileConfigs") List<ObfuscationConfig> fileConfigs) {
+        Objects.requireNonNull(fileConfigs, "fileConfigs");
+        this.hashSeed = Objects.requireNonNull(hashSeed, "hashSeed");
+        this.fileConfigMap = new LinkedHashMap<>();
+
+        for(ObfuscationConfig config : fileConfigs) {
+            this.fileConfigMap.put(config.getFileName(), config);
+        }
+    }
+
+    public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed) {
+        this.hashSeed = hashSeed;
+        this.fileConfigMap = new LinkedHashMap<>();
+    }
+
+    public ObfuscationConfig getConfigForFile(String fileName) {
+        return Objects.requireNonNull(fileConfigMap.get(fileName), "config for file : "+fileName+" not found");
+    }
+
+    public Collection<String> getAllConfiguredFiles() {
+        return fileConfigMap.keySet();
+    }
+
+    public String getHashSeed() {
+        return hashSeed;
+    }
+
+    @SuppressWarnings("unused")
+    public ObfuscationConfigs withAssertTypeFits(boolean assertTypeFits) {
+        this.assertTypeFits = assertTypeFits;
+        return this;
+    }
+
+    public boolean isAssertTypeFits() {
+        return assertTypeFits;
+    }
+
+    public ObfuscationConfigs addFileConfig(ObfuscationConfig config) {
+        this.fileConfigMap.put(config.getFileName(), config);
+        return this;
+    }
+}

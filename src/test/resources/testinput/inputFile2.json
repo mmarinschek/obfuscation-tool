@@ -1,0 +1,18 @@
+[
+  {
+    "id": 3,
+    "firstName": "Alice",
+    "lastName": "Johnson",
+    "username": "aliceuser",
+    "email": "alice.johnson@example.com",
+    "companyName": "TechWorld"
+  },
+  {
+    "id": 4,
+    "firstName": "Bob",
+    "lastName": "Brown",
+    "username": "bobuser",
+    "email": "bob.brown@mine.com",
+    "companyName": "InnovateLtd"
+  }
+]

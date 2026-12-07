@@ -1,0 +1,17 @@
+[
+  {
+    "id": 3,
+    "contactType": "TEL",
+    "value": "+432302020202"
+  },
+  {
+    "id": 4,
+    "contactType": "FAX",
+    "value": "+432020200303"
+  },
+  {
+    "id": 5,
+    "contactType": "EMAIL",
+    "value": "hugo.seltsam@mycomp.at"
+  }
+]

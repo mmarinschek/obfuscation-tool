@@ -1,0 +1,5 @@
+target/
+src/test/resources/testoutput/
+.idea/
+*.iml
+.DS_Store
