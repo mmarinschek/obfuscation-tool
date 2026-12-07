@@ -1,6 +1,7 @@
 package at.irian.obfuscation.api;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -134,15 +135,20 @@ public class ObfuscationContext {
 
     private final Map<FieldNameAndValue, OriginalAndObfuscatedValue> alreadyRegisteredObjectsForUniquenessChecks = new HashMap<>();
     private final SharedObfuscationState sharedState;
+    private final List<Country> defaultCountries;
 
     public ObfuscationContext(ObfuscationMappedValueRegister mappedValueRegister,
                               String hashSeed, boolean assertTypeFits, String currentIdFieldName) {
-        this(mappedValueRegister, hashSeed, assertTypeFits, currentIdFieldName, new SharedObfuscationState());
+        this(mappedValueRegister, hashSeed, assertTypeFits, currentIdFieldName, new SharedObfuscationState(), Country.ALL);
     }
 
     public ObfuscationContext(ObfuscationMappedValueRegister mappedValueRegister,
                               String hashSeed, boolean assertTypeFits, String currentIdFieldName,
-                              SharedObfuscationState sharedState) {
+                              SharedObfuscationState sharedState, List<Country> defaultCountries) {
+        if (defaultCountries.isEmpty()) {
+            throw new IllegalArgumentException("at least one country is required");
+        }
+        this.defaultCountries = List.copyOf(defaultCountries);
         this.mappedValueRegister = Objects.requireNonNull(mappedValueRegister, "mappedValueRegister");
         this.hashSeed = Objects.requireNonNull(hashSeed, "hashSeed");
         this.assertTypeFits = assertTypeFits;
@@ -210,6 +216,11 @@ public class ObfuscationContext {
     public int maxLengthForCurrentField() {
         MaxLengthKey key = MaxLengthKey.forMapping(getCurrentFieldMapping());
         return sharedState.getMaxLength(key);
+    }
+
+    public List<Country> countriesForCurrentField() {
+        List<Country> countriesOfField = getCurrentFieldMapping().getCountries();
+        return countriesOfField.isEmpty() ? defaultCountries : countriesOfField;
     }
 
     public String getHashSeed() {

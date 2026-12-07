@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import groovy.lang.Closure;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -16,6 +17,7 @@ public class FieldMapping {
     private Closure<Boolean> applyIf;
     private boolean checkUniqueness;
     private String contentGroup;
+    private List<Country> countries = List.of();
 
     @JsonCreator
     public FieldMapping(@JsonProperty("field") String field,
@@ -53,6 +55,15 @@ public class FieldMapping {
     public FieldMapping contentGroup(String contentGroup) {
         this.contentGroup = Objects.requireNonNull(contentGroup, "contentGroup");
         return this;
+    }
+
+    public FieldMapping withCountries(Country... countries) {
+        this.countries = Country.listOf(countries);
+        return this;
+    }
+
+    public List<Country> getCountries() {
+        return countries;
     }
 
     public String getContentGroup() {

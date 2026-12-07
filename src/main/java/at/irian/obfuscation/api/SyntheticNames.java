@@ -107,11 +107,12 @@ public class SyntheticNames {
 "        Jennings, Johnson, Joseph, Kemp, Kennedy, Kimball, Kirk, Kramer, Lane, Lawson,\n" +
 "        Lee, Leonard, Logan, Lowe, Lucas, Lynch, MacDonald";
 
-    private static final String STREET_SUFFIXES_TEXT = "Straße, Weg, Gasse, Allee, Platz, Ring, Steig, Steigweg, Pfad, Gang, Ufer,\n" +
+    private static final String GERMAN_STREET_WORDS_TEXT = "Straße, Weg, Gasse, Allee, Platz, Ring, Steig, Steigweg, Pfad, Gang, Ufer,\n" +
 "        Brücke, Chaussee, Damm, Höhe, Riegel, Zeile, Steg, Stieg, Promenade, Uferweg,\n" +
 "        Bogen, Eck, Park, Terrasse, Anlage, Markt, Hof, Passage, Stiege, Kreuzung,\n" +
-"        Zufahrt, Einfahrt, Ausfahrt, Fahrweg, Schneise, Tunnel, Wende, Kehre, Kurve,\n" +
-"        Street, Road, Avenue, Boulevard, Lane, Drive, Way, Terrace, Place, Court,\n" +
+"        Zufahrt, Einfahrt, Ausfahrt, Fahrweg, Schneise, Tunnel, Wende, Kehre, Kurve";
+
+    private static final String ENGLISH_STREET_WORDS_TEXT = "Street, Road, Avenue, Boulevard, Lane, Drive, Way, Terrace, Place, Court,\n" +
 "        Circle, Crescent, Square, Alley, Walk, Trail, Parkway, Row, Grove, View,\n" +
 "        Heights, Rise, Close, Loop, Spur, Path, Mews, Highway, Turnpike, Freeway,\n" +
 "        Junction, Expressway, Bypass";
@@ -451,9 +452,14 @@ public class SyntheticNames {
     public static final List<String> COMPANY_ENDINGS = Stream.of(COMPANY_ENDINGS_TEXT.split(",\\s*"))
         .map(String::trim).collect(Collectors.toList());
 
-    public static final List<String> CITY_NAMES = Stream.of(AUSTRIAN_CITY_NAMES_TEXT.split(",\\s*"))
-        .map(String::trim).collect(Collectors.toList());
+    public static final List<String> AUSTRIAN_CITY_NAMES = parse(AUSTRIAN_CITY_NAMES_TEXT);
 
-    public static final List<String> STREET_SUFFIXES = Stream.of(STREET_SUFFIXES_TEXT.split(",\\s*"))
-        .map(String::trim).collect(Collectors.toList());
+    public static final List<String> GERMAN_STREET_WORDS = parse(GERMAN_STREET_WORDS_TEXT);
+
+    public static final List<String> ENGLISH_STREET_WORDS = parse(ENGLISH_STREET_WORDS_TEXT);
+
+    static List<String> parse(String commaSeparatedNames) {
+        return Stream.of(commaSeparatedNames.split(",\\s*"))
+            .map(String::trim).collect(Collectors.toUnmodifiableList());
+    }
 }

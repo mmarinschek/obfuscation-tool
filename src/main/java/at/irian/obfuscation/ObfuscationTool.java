@@ -72,7 +72,8 @@ public class ObfuscationTool {
             ObfuscationConfig config = obfuscationConfigs.getConfigForFile(fileName);
             for(ObfuscationPreprocessor preprocessor : config.getPreprocessors()) {
                 ObfuscationContext context = new ObfuscationContext(register,
-                    obfuscationConfigs.getHashSeed(), obfuscationConfigs.isAssertTypeFits(), config.getIdFieldName());
+                    obfuscationConfigs.getHashSeed(), obfuscationConfigs.isAssertTypeFits(), config.getIdFieldName(),
+                    new SharedObfuscationState(), obfuscationConfigs.getCountries());
 
                 for (Map<String, Object> singleEntry : fileContent.getContent()) {
                     preprocessor.preprocess(singleEntry, context);
@@ -91,7 +92,8 @@ public class ObfuscationTool {
 
         // Delegate two-phase obfuscation to MultiFileObfuscator
         Map<String, FileContent> obfuscatedFiles = multiFileObfuscator.obfuscateAll(
-            filesToObfuscate, register, obfuscationConfigs.getHashSeed(), obfuscationConfigs.isAssertTypeFits());
+            filesToObfuscate, register, obfuscationConfigs.getHashSeed(), obfuscationConfigs.isAssertTypeFits(),
+            obfuscationConfigs.getCountries());
 
         return new ObfuscationResult(register, processedFiles, new LinkedHashMap<>(obfuscatedFiles));
     }

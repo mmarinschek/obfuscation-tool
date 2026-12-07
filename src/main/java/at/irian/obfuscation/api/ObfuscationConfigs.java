@@ -14,6 +14,7 @@ public class ObfuscationConfigs {
     private final Map<String, ObfuscationConfig> fileConfigMap;
     private final String hashSeed;
     private boolean assertTypeFits = true;
+    private List<Country> countries = Country.ALL;
 
     @JsonCreator
     public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed, @JsonProperty("fileConfigs") List<ObfuscationConfig> fileConfigs) {
@@ -47,6 +48,15 @@ public class ObfuscationConfigs {
     public ObfuscationConfigs withAssertTypeFits(boolean assertTypeFits) {
         this.assertTypeFits = assertTypeFits;
         return this;
+    }
+
+    public ObfuscationConfigs withCountries(Country... countries) {
+        this.countries = Country.listOf(countries);
+        return this;
+    }
+
+    public List<Country> getCountries() {
+        return countries;
     }
 
     public boolean isAssertTypeFits() {

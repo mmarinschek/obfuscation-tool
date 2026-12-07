@@ -121,7 +121,13 @@ public class ObfuscationStrategies {
     }
 
     public static String obfuscateCityName(ObfuscationContext context, Object cityName) {
-        return getSyntheticName(context, cityName.toString(), SyntheticNames.CITY_NAMES);
+        Country country = pickCountry(context, cityName.toString());
+        return getSyntheticName(context, cityName.toString(), country.getCities());
+    }
+
+    private static Country pickCountry(ObfuscationContext context, String input) {
+        List<Country> countries = context.countriesForCurrentField();
+        return countries.get(hashToIndex(context, "country:" + input, countries.size()));
     }
 
     @SuppressWarnings("unused")
@@ -147,10 +153,13 @@ public class ObfuscationStrategies {
 
         String firstName = getSyntheticName(context, parts[0], SyntheticNames.FIRST_NAMES);
         String lastName = getSyntheticName(context, parts[1], SyntheticNames.LAST_NAMES);
-        String streetSuffix = getSyntheticName(context, parts[2], SyntheticNames.STREET_SUFFIXES);
+        Country country = pickCountry(context, streetName.toString());
+        String streetWord = getSyntheticName(context, parts[2], country.getStreetWords());
 
-        String obfuscatedCompanyName = String.format("%s %s %s", firstName, lastName, streetSuffix);
-        return cutToMaxLength(obfuscatedCompanyName, context.maxLengthForCurrentField());
+        String obfuscatedStreetName = country.getStreetWordPosition() == Country.StreetWordPosition.BEFORE_NAME
+            ? String.format("%s %s %s", streetWord, firstName, lastName)
+            : String.format("%s %s %s", firstName, lastName, streetWord);
+        return cutToMaxLength(obfuscatedStreetName, context.maxLengthForCurrentField());
     }
 
     @SuppressWarnings("unused")
@@ -221,6 +230,9 @@ public class ObfuscationStrategies {
 
     static final String LOWERCASE_CHARS = "abcdefghijklmnopqrstuvwxyz";
     static final String FULL_CHARSET = "0123456789"+LOWERCASE_CHARS;
+    private static final int MAX_DIGITS_OF_PHONE_NUMBER = 15;
+    private static final char DIGIT_PLACEHOLDER = '#';
+    private static final char LETTER_PLACEHOLDER = '?';
 
     public static String obfuscateUsername(ObfuscationContext context, Object username) {
         Objects.requireNonNull(username, "username");
@@ -239,16 +251,44 @@ public class ObfuscationStrategies {
         Objects.requireNonNull(phoneNumberObj, "phoneNumber");
         String phoneNumber = phoneNumberObj.toString();
 
-        int maxLength = Math.min(context.maxLengthForCurrentField(), 15);
+        String callingCode = pickCountry(context, phoneNumber).getCallingCode();
+        int digitsAfterPlus = Math.min(context.maxLengthForCurrentField() - 1, MAX_DIGITS_OF_PHONE_NUMBER);
+        int nationalDigits = Math.max(digitsAfterPlus - callingCode.length(), 0);
 
-        String syntheticNumber = "+"+generateSyntheticNumber(context, phoneNumber, maxLength);
+        String syntheticNumber = "+" + callingCode + generateSyntheticNumber(context, phoneNumber, nationalDigits);
 
         return cutToMaxLength(syntheticNumber, context.maxLengthForCurrentField());
     }
 
     public static Object obfuscateZipCode(ObfuscationContext context, Object zipCode) {
-        String zipCodeAsString = generateSyntheticNumber(context, zipCode.toString(), 6);
-        return adaptToType(zipCodeAsString, zipCode);
+        String zipPattern = pickCountry(context, zipCode.toString()).getZipPattern();
+
+        if (zipCode instanceof String) {
+            return cutToMaxLength(fillPattern(context, zipCode.toString(), zipPattern), context.maxLengthForCurrentField());
+        }
+
+        int digitCount = (int) zipPattern.chars().filter(c -> c == DIGIT_PLACEHOLDER).count();
+        return adaptToType(generateSyntheticNumber(context, zipCode.toString(), digitCount), zipCode);
+    }
+
+    private static String fillPattern(ObfuscationContext context, String input, String pattern) {
+        BigInteger hashInt = computeHmacHash(input, context.getHashSeed());
+        StringBuilder result = new StringBuilder();
+
+        for (char patternChar : pattern.toCharArray()) {
+            if (patternChar == DIGIT_PLACEHOLDER) {
+                result.append(hashInt.mod(BigInteger.TEN).intValue());
+                hashInt = hashInt.divide(BigInteger.TEN);
+            } else if (patternChar == LETTER_PLACEHOLDER) {
+                BigInteger letterCount = BigInteger.valueOf(LOWERCASE_CHARS.length());
+                result.append(Character.toUpperCase(LOWERCASE_CHARS.charAt(hashInt.mod(letterCount).intValue())));
+                hashInt = hashInt.divide(letterCount);
+            } else {
+                result.append(patternChar);
+            }
+        }
+
+        return result.toString();
     }
 
     public static Object obfuscateStreetNo(ObfuscationContext context, Object streetNo) {

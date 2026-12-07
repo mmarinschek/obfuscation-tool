@@ -7,12 +7,13 @@ public class MultiFileObfuscator {
     private final FileContentObfuscator fileContentObfuscator = new FileContentObfuscator();
 
     public Map<String, FileContent> obfuscateAll(List<FileToObfuscate> filesToObfuscate) {
-        return obfuscateAll(filesToObfuscate, new ObfuscationMappedValueRegister(), "seed", true);
+        return obfuscateAll(filesToObfuscate, new ObfuscationMappedValueRegister(), "seed", true, Country.ALL);
     }
 
     public Map<String, FileContent> obfuscateAll(List<FileToObfuscate> filesToObfuscate,
                                                   ObfuscationMappedValueRegister register,
-                                                  String hashSeed, boolean assertTypeFits) {
+                                                  String hashSeed, boolean assertTypeFits,
+                                                  List<Country> defaultCountries) {
         SharedObfuscationState sharedState = new SharedObfuscationState();
         Map<String, FileContent> results = new LinkedHashMap<>();
 
@@ -20,7 +21,7 @@ public class MultiFileObfuscator {
         for (FileToObfuscate file : filesToObfuscate) {
             ObfuscationContext ctx = new ObfuscationContext(
                 register, hashSeed, assertTypeFits,
-                file.config().getIdFieldName(), sharedState);
+                file.config().getIdFieldName(), sharedState, defaultCountries);
             fileContentObfuscator.calculateMaxLengths(file.config(), ctx, file.fileContent());
         }
 
@@ -28,7 +29,7 @@ public class MultiFileObfuscator {
         for (FileToObfuscate file : filesToObfuscate) {
             ObfuscationContext ctx = new ObfuscationContext(
                 register, hashSeed, assertTypeFits,
-                file.config().getIdFieldName(), sharedState);
+                file.config().getIdFieldName(), sharedState, defaultCountries);
             FileContent result = fileContentObfuscator.obfuscate(file.config(), ctx, file.fileContent());
             results.put(file.fileContent().getFileName(), result);
         }
