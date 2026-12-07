@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -27,11 +28,10 @@ public class CountryObfuscationTest {
             .orElseThrow(() -> new AssertionError("no known calling code in " + phoneNumber));
     }
 
-    private static Country countryOfCity(String city) {
+    private static List<Country> countriesWithCity(String city) {
         return Country.ALL.stream()
             .filter(country -> country.getCities().contains(city))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("no country has the city " + city));
+            .collect(Collectors.toList());
     }
 
     @Test
@@ -103,10 +103,17 @@ public class CountryObfuscationTest {
     public void cityName_withoutRestriction_usesSeveralCountries() {
         Set<Country> countries = IntStream.range(0, 200)
             .mapToObj(i -> ObfuscationStrategies.obfuscateCityName(ObfuscationContext.empty(), "City" + i))
-            .map(CountryObfuscationTest::countryOfCity)
+            .map(CountryObfuscationTest::countriesWithCity)
+            .filter(countriesWithCity -> countriesWithCity.size() == 1)
+            .flatMap(List::stream)
             .collect(Collectors.toSet());
 
         assertThat(countries).hasSizeGreaterThan(10);
+    }
+
+    @Test
+    public void aCityNameCanExistInSeveralCountries() {
+        assertThat(countriesWithCity("Baden")).containsExactly(Country.AT, Country.CH);
     }
 
     @Test
@@ -140,7 +147,7 @@ public class CountryObfuscationTest {
 
     private static String zipRegexOf(Country country) {
         return country.getZipPattern().chars()
-            .mapToObj(c -> c == '#' ? "\\d" : c == '?' ? "[A-Z]" : java.util.regex.Pattern.quote(String.valueOf((char) c)))
+            .mapToObj(c -> c == '#' ? "\\d" : c == '?' ? "[A-Z]" : Pattern.quote(String.valueOf((char) c)))
             .collect(Collectors.joining());
     }
 
@@ -169,15 +176,6 @@ public class CountryObfuscationTest {
     }
 
     @Test
-    public void noCityBelongsToTwoCountries() {
-        List<String> allCities = Country.ALL.stream()
-            .flatMap(country -> country.getCities().stream())
-            .collect(Collectors.toList());
-
-        assertThat(allCities).doesNotHaveDuplicates();
-    }
-
-    @Test
     public void allAddressFieldsOfARow_getTheSameCountry() {
         List<Map<String, Object>> addresses = IntStream.range(0, 100)
             .mapToObj(i -> address(i, "Original City Name Number " + i, "A-1234-" + (100 + i),
@@ -190,10 +188,10 @@ public class CountryObfuscationTest {
 
         FileContent obfuscated = result.getObfuscatedFileContents().get("addresses.json");
         Set<Country> countries = IntStream.range(0, 100).mapToObj(row -> {
-            Country country = countryOfCity(obfuscated.getFieldValueOfRow(row, "city").toString());
+            Country country = Country.valueOf(obfuscated.getFieldValueOfRow(row, "country").toString());
             String street = obfuscated.getFieldValueOfRow(row, "street").toString();
 
-            assertThat(obfuscated.getFieldValueOfRow(row, "country")).isEqualTo(country.name());
+            assertThat(country.getCities()).contains(obfuscated.getFieldValueOfRow(row, "city").toString());
             assertThat(countryOfPhoneNumber(obfuscated.getFieldValueOfRow(row, "phone").toString())).isEqualTo(country);
             assertThat(obfuscated.getFieldValueOfRow(row, "zip")).asString().matches(zipRegexOf(country));
             assertThat(country.getStreetWords()).anySatisfy(word ->

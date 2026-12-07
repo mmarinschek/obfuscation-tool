@@ -124,7 +124,7 @@ public enum Country {
         parse("Zürich, Genève, Basel, Lausanne, Bern, Winterthur, Luzern, St. Gallen, Lugano, Biel, Thun, Bellinzona, Köniz, "
             + "La Chaux-de-Fonds, Fribourg, Schaffhausen, Chur, Vernier, Uster, Sion, Neuchâtel, Lancy, Zug, Yverdon-les-Bains, "
             + "Emmen, Dübendorf, Kriens, Rapperswil-Jona, Dietikon, Montreux, Frauenfeld, Wetzikon, Baar, Wil, Meyrin, Bulle, "
-            + "Kreuzlingen, Wädenswil, Carouge, Riehen, Aarau, Renens, Allschwil, Horgen, Nyon, Vevey, Olten, Locarno, "
+            + "Kreuzlingen, Wädenswil, Carouge, Riehen, Aarau, Baden, Renens, Allschwil, Horgen, Nyon, Vevey, Olten, Locarno, "
             + "Solothurn, Davos, Interlaken, Herisau, Liestal, Schwyz, Altdorf, Sarnen, Stans, Glarus, Appenzell, Delémont"),
         SyntheticNames.GERMAN_STREET_WORDS);
 
