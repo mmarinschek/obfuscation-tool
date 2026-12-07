@@ -30,9 +30,9 @@ The same input value and seed always produce the same output value, in every fil
 - Only top-level fields of each object are handled. Nested objects are copied unchanged.
 - All files are loaded into memory.
 - The lists of first and last names are German and English.
-- The country of a replacement is derived from the original value of that field. With more than one country
-  configured, the city, zip code and phone number of one row can come from different countries.
 - A zip code has the format of its country, but it is not a zip code of the generated city.
+- The country of a row depends on all its address fields together. The same original city can therefore become
+  different cities in different rows. `countryFrom` changes that, see Countries.
 
 ## Build
 
@@ -83,8 +83,12 @@ A complete example with preprocessors and conditional replacements is in
 
 ## Countries
 
-`TEL_NUMBER`, `CITY_NAME`, `ZIP_CODE` and `STREET_NAME` use the data of a country: calling code, city list,
-zip code format and street words. Without a restriction, all 27 EU member states and Switzerland are used.
+`TEL_NUMBER`, `CITY_NAME`, `ZIP_CODE`, `STREET_NAME` and `COUNTRY_CODE` use the data of a country: calling
+code, city list, zip code format, street words and ISO code. Without a restriction, all 27 EU member states and
+Switzerland are used.
+
+One country is derived per row. All country specific fields of the row use that country, so a row gets for
+example a Swedish city, a Swedish zip code format, a Swedish street word and the calling code +46.
 
 ```groovy
 def config = new ObfuscationConfigs(System.getenv("OBFUSCATION_SEED"))
@@ -99,7 +103,20 @@ def config = new ObfuscationConfigs(System.getenv("OBFUSCATION_SEED"))
 ```
 
 `ObfuscationConfigs.withCountries` sets the countries for all fields. `FieldMapping.withCountries` replaces them
-for one field. With several countries, each value is assigned to one of them by its hash.
+for one field. A field with its own countries uses the row's choice within its own list.
+
+The country of a row is derived from a hash of the original values of all its country specific fields. To derive
+it from one field only, set `countryFrom` on the file configuration:
+
+```groovy
+new ObfuscationConfig("addresses.json")
+    .countryFrom("city")
+    .obfuscate("city", ObfuscationType.CITY_NAME)
+    .obfuscate("zip", ObfuscationType.ZIP_CODE)
+```
+
+All rows with the same original city then get the same country and the same synthetic city, in every file
+that uses `countryFrom` with a field of the same content. Rows without a value in that field use the default.
 
 ## Obfuscation types
 
@@ -112,6 +129,7 @@ for one field. With several countries, each value is assigned to one of them by 
 | `COMPANY_NAME` | Name, adjective and legal form |
 | `COMPANY_NAME_SHORT` | Initials of the synthetic company name of the same row |
 | `STREET_NAME` | Name with a street word of the country, for example `Rue Anna Weber` or `Anna Weber Gasse` |
+| `COUNTRY_CODE` | ISO 3166 alpha-2 code of the country of the row, for example `CH` |
 | `STREET_NO` | Up to 3 digits |
 | `ZIP_CODE` | Zip code in the format of the country, for example `1234`, `12-345` or `1234 AB`. A numeric original stays numeric |
 | `TEL_NUMBER` | `+`, the calling code of the country and digits, at most 15 digits |

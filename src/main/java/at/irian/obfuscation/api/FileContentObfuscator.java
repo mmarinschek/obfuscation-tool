@@ -1,6 +1,7 @@
 package at.irian.obfuscation.api;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class FileContentObfuscator {
 
@@ -26,6 +27,22 @@ public class FileContentObfuscator {
         }
     }
 
+    /**
+     * All country specific fields of a row get the same country. The country is derived from the field
+     * configured with countryFrom, or from the original values of all country specific fields together.
+     */
+    private static String countryKeyOfRow(ObfuscationConfig config, Map<String, Object> row) {
+        Optional<Object> valueOfCountryField = config.getCountryFrom().map(row::get);
+        if (valueOfCountryField.isPresent()) {
+            return valueOfCountryField.get().toString();
+        }
+        return config.getFieldMappings().stream()
+            .filter(mapping -> mapping.getObfuscationType().isCountrySpecific())
+            .filter(mapping -> mapping.shouldBeApplied() && mapping.getApplyIf().call(row))
+            .map(mapping -> String.valueOf(row.get(mapping.getField())))
+            .collect(Collectors.joining("\u001F"));
+    }
+
     public FileContent obfuscate(ObfuscationConfig config, ObfuscationContext context, FileContent fileContent) {
         List<Map<String, Object>> dataList = fileContent.getContent();
         List<FieldMapping> fieldMappings = config.getFieldMappings();
@@ -33,6 +50,7 @@ public class FileContentObfuscator {
         List<Map<String, Object>> newDataList = new ArrayList<>();
         for (Map<String, Object> data : dataList) {
             Map<String, Object> obfuscatedData = new HashMap<>();
+            context.registerCurrentCountryKey(countryKeyOfRow(config, data));
 
             //make sure field mappings are applied in the sequence they are configured
             //sometimes some field mappings have to happen before others

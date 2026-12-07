@@ -138,6 +138,126 @@ public class CountryObfuscationTest {
         assertThat(Country.DE.getStreetWords()).anySatisfy(word -> assertThat(german).endsWith(" " + word));
     }
 
+    private static String zipRegexOf(Country country) {
+        return country.getZipPattern().chars()
+            .mapToObj(c -> c == '#' ? "\\d" : c == '?' ? "[A-Z]" : java.util.regex.Pattern.quote(String.valueOf((char) c)))
+            .collect(Collectors.joining());
+    }
+
+    private static Map<String, Object> address(int id, String city, String zip, String street, String phone, String country) {
+        Map<String, Object> address = new LinkedHashMap<>();
+        address.put("id", id);
+        address.put("city", city);
+        address.put("zip", zip);
+        address.put("street", street);
+        address.put("phone", phone);
+        address.put("country", country);
+        return address;
+    }
+
+    private static ObfuscationConfig addressConfig(String fileName) {
+        return new ObfuscationConfig(fileName)
+            .obfuscate("city", ObfuscationType.CITY_NAME)
+            .obfuscate("zip", ObfuscationType.ZIP_CODE)
+            .obfuscate("street", ObfuscationType.STREET_NAME)
+            .obfuscate("phone", ObfuscationType.TEL_NUMBER)
+            .obfuscate("country", ObfuscationType.COUNTRY_CODE);
+    }
+
+    private static ObfuscationConfig addressConfigWithCountryFromCity(String fileName) {
+        return addressConfig(fileName).countryFrom("city");
+    }
+
+    @Test
+    public void noCityBelongsToTwoCountries() {
+        List<String> allCities = Country.ALL.stream()
+            .flatMap(country -> country.getCities().stream())
+            .collect(Collectors.toList());
+
+        assertThat(allCities).doesNotHaveDuplicates();
+    }
+
+    @Test
+    public void allAddressFieldsOfARow_getTheSameCountry() {
+        List<Map<String, Object>> addresses = IntStream.range(0, 100)
+            .mapToObj(i -> address(i, "Original City Name Number " + i, "A-1234-" + (100 + i),
+                "Original Street Name Number " + i, "+436501234567" + (100 + i), "AT"))
+            .collect(Collectors.toList());
+
+        ObfuscationResult result = new ObfuscationTool(
+            new ObfuscationConfigs("seed").addFileConfig(addressConfig("addresses.json")))
+            .obfuscateInMemory(Map.of("addresses.json", new FileContent("addresses.json", addresses)));
+
+        FileContent obfuscated = result.getObfuscatedFileContents().get("addresses.json");
+        Set<Country> countries = IntStream.range(0, 100).mapToObj(row -> {
+            Country country = countryOfCity(obfuscated.getFieldValueOfRow(row, "city").toString());
+            String street = obfuscated.getFieldValueOfRow(row, "street").toString();
+
+            assertThat(obfuscated.getFieldValueOfRow(row, "country")).isEqualTo(country.name());
+            assertThat(countryOfPhoneNumber(obfuscated.getFieldValueOfRow(row, "phone").toString())).isEqualTo(country);
+            assertThat(obfuscated.getFieldValueOfRow(row, "zip")).asString().matches(zipRegexOf(country));
+            assertThat(country.getStreetWords()).anySatisfy(word ->
+                assertThat(street.startsWith(word + " ") || street.endsWith(" " + word)).isTrue());
+            return country;
+        }).collect(Collectors.toSet());
+
+        assertThat(countries).hasSizeGreaterThan(10);
+    }
+
+    @Test
+    public void countryFrom_givesTheSameCityTheSameCountryInEveryFile() {
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed")
+            .addFileConfig(addressConfigWithCountryFromCity("customers.json"))
+            .addFileConfig(addressConfigWithCountryFromCity("suppliers.json"));
+
+        Map<String, FileContent> files = new LinkedHashMap<>();
+        files.put("customers.json", new FileContent("customers.json", List.of(
+            address(1, "Original City Name", "A-1234-100", "First Street Name", "+43650123456700", "AT"))));
+        files.put("suppliers.json", new FileContent("suppliers.json", List.of(
+            address(7, "Original City Name", "A-9876-200", "Other Street Name", "+43650123456799", "AT"))));
+
+        ObfuscationResult result = new ObfuscationTool(configs).obfuscateInMemory(files);
+
+        FileContent customers = result.getObfuscatedFileContents().get("customers.json");
+        FileContent suppliers = result.getObfuscatedFileContents().get("suppliers.json");
+        assertThat(suppliers.getFieldValueOfRow(0, "city")).isEqualTo(customers.getFieldValueOfRow(0, "city"));
+        assertThat(suppliers.getFieldValueOfRow(0, "country")).isEqualTo(customers.getFieldValueOfRow(0, "country"));
+        assertThat(countryOfPhoneNumber(suppliers.getFieldValueOfRow(0, "phone").toString()))
+            .isEqualTo(countryOfPhoneNumber(customers.getFieldValueOfRow(0, "phone").toString()));
+    }
+
+    @Test
+    public void countryFrom_withoutAValueInTheReferencedField_stillGivesTheRowOneCountry() {
+        ObfuscationResult result = new ObfuscationTool(
+            new ObfuscationConfigs("seed").addFileConfig(addressConfigWithCountryFromCity("addresses.json")))
+            .obfuscateInMemory(Map.of("addresses.json", new FileContent("addresses.json", List.of(
+                address(1, null, "A-1234-100", "Original Street Name", "+43650123456700", "AT")))));
+
+        FileContent obfuscated = result.getObfuscatedFileContents().get("addresses.json");
+        Country country = Country.valueOf(obfuscated.getFieldValueOfRow(0, "country").toString());
+        assertThat(obfuscated.getFieldValueOfRow(0, "city")).isNull();
+        assertThat(countryOfPhoneNumber(obfuscated.getFieldValueOfRow(0, "phone").toString())).isEqualTo(country);
+        assertThat(obfuscated.getFieldValueOfRow(0, "zip")).asString().matches(zipRegexOf(country));
+    }
+
+    @Test
+    public void aFileWithOneCountrySpecificField_getsTheSameReplacementAsTheStrategyAlone() {
+        ObfuscationResult result = new ObfuscationTool(new ObfuscationConfigs("seed")
+            .addFileConfig(new ObfuscationConfig("contacts.json").obfuscate("phone", ObfuscationType.TEL_NUMBER)))
+            .obfuscateInMemory(Map.of("contacts.json", new FileContent("contacts.json", List.of(
+                Map.of("id", 1, "phone", "+43650123456700")))));
+
+        String phoneOfStrategyAlone = ObfuscationStrategies.obfuscateTelephoneNumber(
+            new ObfuscationContext(new ObfuscationMappedValueRegister(), "seed", true, "id")
+                .registerCurrentFieldMapping(new FieldMapping("phone", ObfuscationType.TEL_NUMBER))
+                .registerCurrentData(Map.of("id", 1)),
+            "+43650123456700");
+
+        String phoneInFile = result.getObfuscatedFileContents().get("contacts.json").getFieldValueOfRow(0, "phone").toString();
+        assertThat(phoneInFile).hasSize("+43650123456700".length());
+        assertThat(phoneOfStrategyAlone).startsWith(phoneInFile);
+    }
+
     @Test
     public void withCountries_withoutACountry_isRejected() {
         assertThatThrownBy(() -> new FieldMapping("phone", ObfuscationType.TEL_NUMBER).withCountries())

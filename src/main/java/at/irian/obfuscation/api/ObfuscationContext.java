@@ -13,6 +13,7 @@ public class ObfuscationContext {
 
     private FieldMapping currentFieldMapping;
     private Map<String, Object> currentData;
+    private String currentCountryKey;
 
     private final boolean assertTypeFits;
     private final String currentIdFieldName;
@@ -221,6 +222,19 @@ public class ObfuscationContext {
     public List<Country> countriesForCurrentField() {
         List<Country> countriesOfField = getCurrentFieldMapping().getCountries();
         return countriesOfField.isEmpty() ? defaultCountries : countriesOfField;
+    }
+
+    public ObfuscationContext registerCurrentCountryKey(String countryKey) {
+        this.currentCountryKey = countryKey;
+        return this;
+    }
+
+    /**
+     * The value that decides the country of all country specific fields of the current row.
+     * Empty when a strategy is used without a row.
+     */
+    public Optional<String> findCountryKey() {
+        return Optional.ofNullable(currentCountryKey);
     }
 
     public String getHashSeed() {

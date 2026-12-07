@@ -127,7 +127,12 @@ public class ObfuscationStrategies {
 
     private static Country pickCountry(ObfuscationContext context, String input) {
         List<Country> countries = context.countriesForCurrentField();
-        return countries.get(hashToIndex(context, "country:" + input, countries.size()));
+        String countryKey = context.findCountryKey().orElse(input);
+        return countries.get(hashToIndex(context, "country:" + countryKey, countries.size()));
+    }
+
+    public static String obfuscateCountryCode(ObfuscationContext context, Object countryCode) {
+        return pickCountry(context, countryCode.toString()).name();
     }
 
     @SuppressWarnings("unused")

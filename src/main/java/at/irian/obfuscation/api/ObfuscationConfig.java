@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 public class ObfuscationConfig {
 
@@ -17,6 +18,7 @@ public class ObfuscationConfig {
     private final List<FieldMapping> fieldMappings;
     private final List<ObfuscationPreprocessor> preprocessors = new ArrayList<>();
     private String idFieldName;
+    private String countryFrom;
 
     @JsonCreator
     public ObfuscationConfig(@JsonProperty("fileName") String fileName,
@@ -82,6 +84,19 @@ public class ObfuscationConfig {
     public ObfuscationConfig withIdFieldName(String idFieldName) {
         this.idFieldName = idFieldName;
         return this;
+    }
+
+    /**
+     * The country of a row is derived from the original value of this field only, so rows with the same
+     * value in this field get the same country in every file that uses the same setting.
+     */
+    public ObfuscationConfig countryFrom(String fieldName) {
+        this.countryFrom = Objects.requireNonNull(fieldName, "fieldName");
+        return this;
+    }
+
+    public Optional<String> getCountryFrom() {
+        return Optional.ofNullable(countryFrom);
     }
 
     public List<FieldMapping> getFieldMappings() {
