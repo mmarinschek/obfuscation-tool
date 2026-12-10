@@ -285,9 +285,53 @@ public class ObfuscationStrategiesTest {
     }
 
     @Test
-    public void email_withADomainOfLessThanThreeCharacters_isRejected() {
-        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@ab"))
-            .isInstanceOf(IllegalArgumentException.class);
+    public void email_withADomainOfLessThanThreeCharacters_hasThreeDomainParts() {
+        String email = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@ab");
+
+        assertThat(domainLabelsOf(email)).hasSize(3);
+    }
+
+    @Test
+    public void emails_ofTheSameDomain_getTheSameDomain() {
+        String john = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@northwind-trade.com");
+        String mary = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "mary@northwind-trade.com");
+
+        assertThat(domainLabelsOf(john)).isEqualTo(domainLabelsOf(mary));
+    }
+
+    @Test
+    public void emails_ofDomainsWithTheSameBeginning_shareNoDomainLabelAtTheBeginning() {
+        String trade = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@northwind-trade.com");
+        String cargo = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@northwind-cargo.com");
+
+        assertThat(domainLabelsOf(trade).get(0)).isNotEqualTo(domainLabelsOf(cargo).get(0));
+        assertThat(domainLabelsOf(trade).get(1)).isNotEqualTo(domainLabelsOf(cargo).get(1));
+    }
+
+    @Test
+    public void companyNames_withTheSameBeginning_shareNoWordAtTheBeginning() {
+        List<String> trade = wordsOf(ObfuscationStrategies.obfuscateCompanyName(ObfuscationContext.empty(), "Northwind Trade AG"));
+        List<String> cargo = wordsOf(ObfuscationStrategies.obfuscateCompanyName(ObfuscationContext.empty(), "Northwind Cargo AG"));
+
+        assertThat(trade.get(0)).isNotEqualTo(cargo.get(0));
+        assertThat(trade.get(1)).isNotEqualTo(cargo.get(1));
+    }
+
+    @Test
+    public void streetNames_withTheSameBeginning_startWithAnotherWord() {
+        FieldMapping austrianStreet = new FieldMapping("street", ObfuscationType.STREET_NAME).withCountries(Country.AT);
+        List<String> allee = wordsOf(ObfuscationStrategies.obfuscateStreetName(contextOfRow(austrianStreet), "Lindenallee"));
+        List<String> gasse = wordsOf(ObfuscationStrategies.obfuscateStreetName(contextOfRow(austrianStreet), "Lindengasse"));
+
+        assertThat(allee.get(0)).isNotEqualTo(gasse.get(0));
+    }
+
+    private static List<String> domainLabelsOf(String email) {
+        return List.of(email.substring(email.indexOf('@') + 1).split("\\."));
+    }
+
+    private static List<String> wordsOf(String value) {
+        return List.of(value.split(" "));
     }
 
     @Test

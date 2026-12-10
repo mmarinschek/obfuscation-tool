@@ -6,7 +6,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,38 +49,13 @@ public class ObfuscationStrategies {
         }
 
         boolean useRecTld = domainPart.length() >= 4; //some emails are even less long than 4 letters after the @, sad story
-        List<String> domainParts = splitIntoParts(domainPart, useRecTld ? 4 : 3);
         String obfuscatedLocalPart = obfuscatedFirstName.toString().toLowerCase() + "." + obfuscatedLastName.toString().toLowerCase();
-        String adjective = convertToEmailString(getSyntheticName(context, domainParts.get(0), SyntheticNames.CREATIVE_ADJECTIVES));
-        String syntheticDomain = getSyntheticName(context, domainParts.get(1), SyntheticNames.DOMAIN_NAMES);
-        String tld = getSyntheticName(context, domainParts.get(2), SyntheticNames.TLD);
+        String adjective = convertToEmailString(getSyntheticName(context, "domainAdjective:" + domainPart, SyntheticNames.CREATIVE_ADJECTIVES));
+        String syntheticDomain = getSyntheticName(context, "domainName:" + domainPart, SyntheticNames.DOMAIN_NAMES);
+        String tld = getSyntheticName(context, "domainTld:" + domainPart, SyntheticNames.TLD);
         String domainPrefix = adjective + "." + syntheticDomain + "." + tld;
-        String domain = useRecTld ? domainPrefix + "." + getSyntheticName(context, domainParts.get(3), SyntheticNames.REC_TLD) : domainPrefix;
+        String domain = useRecTld ? domainPrefix + "." + getSyntheticName(context, "domainRecTld:" + domainPart, SyntheticNames.REC_TLD) : domainPrefix;
         return cutToMaxLength(obfuscatedLocalPart + "@" + domain, context.maxLengthForCurrentField());
-    }
-
-    private static List<String> splitIntoParts(String domainPart, @SuppressWarnings("SameParameterValue") int numParts) {
-        if (domainPart.length() < numParts) {
-            throw new IllegalArgumentException("Domain part must have at least " + numParts + " characters");
-        }
-
-        int len = domainPart.length();
-        int base = len / numParts;
-        int rem = len % numParts;
-
-        List<Integer> sizes = new ArrayList<>(numParts);
-        for (int i = 0; i < numParts; i++) {
-            sizes.add(base + (i < rem ? 1 : 0));
-        }
-
-        List<String> parts = new ArrayList<>(numParts);
-        int index = 0;
-        for (int size : sizes) {
-            parts.add(domainPart.substring(index, index + size));
-            index += size;
-        }
-
-        return parts;
     }
 
     private static String convertToEmailString(String string) {
@@ -139,13 +113,12 @@ public class ObfuscationStrategies {
     public static String obfuscateCompanyName(ObfuscationContext context, Object companyName) {
         //keep this around for reference - this is how we could encode stuff which does not have to be readable
         //return hashToHex(companyName);
-        Objects.requireNonNull(companyName, "companyName");
-        String[] parts = Utils.splitIntoParts(companyName.toString(), 4);
+        String original = Objects.requireNonNull(companyName, "companyName").toString();
 
-        String firstName = getSyntheticName(context, parts[0], SyntheticNames.FIRST_NAMES);
-        String lastName = getSyntheticName(context, parts[1], SyntheticNames.LAST_NAMES);
-        String creativeAdjective = getSyntheticName(context, parts[2], SyntheticNames.CREATIVE_ADJECTIVES);
-        String companyEnding = getSyntheticName(context, parts[3], SyntheticNames.COMPANY_ENDINGS);
+        String firstName = getSyntheticName(context, "companyFirstName:" + original, SyntheticNames.FIRST_NAMES);
+        String lastName = getSyntheticName(context, "companyLastName:" + original, SyntheticNames.LAST_NAMES);
+        String creativeAdjective = getSyntheticName(context, "companyAdjective:" + original, SyntheticNames.CREATIVE_ADJECTIVES);
+        String companyEnding = getSyntheticName(context, "companyEnding:" + original, SyntheticNames.COMPANY_ENDINGS);
 
         String obfuscatedCompanyName = String.format("%s %s %s %s", firstName, lastName, creativeAdjective, companyEnding);
         context.registerIfIdValuePresent(ObfuParam.ObfuscatedCompanyName.toString(), obfuscatedCompanyName);
@@ -153,13 +126,12 @@ public class ObfuscationStrategies {
     }
 
     public static String obfuscateStreetName(ObfuscationContext context, Object streetName) {
-        Objects.requireNonNull(streetName, "streetName");
-        String[] parts = Utils.splitIntoParts(streetName.toString(), 3);
+        String original = Objects.requireNonNull(streetName, "streetName").toString();
 
-        String firstName = getSyntheticName(context, parts[0], SyntheticNames.FIRST_NAMES);
-        String lastName = getSyntheticName(context, parts[1], SyntheticNames.LAST_NAMES);
-        Country country = pickCountry(context, streetName.toString());
-        String streetWord = getSyntheticName(context, parts[2], country.getStreetWords());
+        String firstName = getSyntheticName(context, "streetFirstName:" + original, SyntheticNames.FIRST_NAMES);
+        String lastName = getSyntheticName(context, "streetLastName:" + original, SyntheticNames.LAST_NAMES);
+        Country country = pickCountry(context, original);
+        String streetWord = getSyntheticName(context, "streetWord:" + original, country.getStreetWords());
 
         String obfuscatedStreetName = country.getStreetWordPosition() == Country.StreetWordPosition.BEFORE_NAME
             ? String.format("%s %s %s", streetWord, firstName, lastName)
@@ -349,7 +321,7 @@ public class ObfuscationStrategies {
         }
     }
 
-    private static String getSyntheticName(ObfuscationContext context, String input, java.util.List<String> nameList) {
+    private static String getSyntheticName(ObfuscationContext context, String input, List<String> nameList) {
         int index = hashToIndex(context, input, nameList.size());
         return cutToMaxLength(nameList.get(index), context.maxLengthForCurrentField());
     }
