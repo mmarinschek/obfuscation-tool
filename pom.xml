@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>obfuscation-tool</name>
-    <description>Deterministic, cross-file consistent obfuscation of JSON data exports</description>
+    <description>Deterministic, cross-file consistent obfuscation of JSON and CSV data exports</description>
 
     <licenses>
         <license>
@@ -24,6 +24,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jackson.version>2.21.5</jackson.version>
         <groovy.version>4.0.33</groovy.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
         <jakarta.annotation.version>2.1.1</jakarta.annotation.version>
         <junit.version>5.12.2</junit.version>
         <assertj.version>3.27.7</assertj.version>
@@ -40,6 +41,11 @@
             <groupId>org.apache.groovy</groupId>
             <artifactId>groovy</artifactId>
             <version>${groovy.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
         </dependency>
         <dependency>
             <groupId>jakarta.annotation</groupId>

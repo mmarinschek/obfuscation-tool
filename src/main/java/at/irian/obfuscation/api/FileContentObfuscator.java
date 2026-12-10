@@ -92,6 +92,6 @@ public class FileContentObfuscator {
             newDataList.add(newData);
         }
 
-        return new FileContent(fileContent.getFileName(), newDataList);
+        return new FileContent(fileContent.getFileName(), fileContent.getFieldNames(), newDataList);
     }
 }

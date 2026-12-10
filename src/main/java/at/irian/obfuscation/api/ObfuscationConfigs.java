@@ -15,6 +15,7 @@ public class ObfuscationConfigs {
     private final String hashSeed;
     private boolean assertTypeFits = true;
     private List<Country> countries = Country.ALL;
+    private CsvSettings csvSettings = new CsvSettings();
 
     @JsonCreator
     public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed, @JsonProperty("fileConfigs") List<ObfuscationConfig> fileConfigs) {
@@ -57,6 +58,15 @@ public class ObfuscationConfigs {
 
     public List<Country> getCountries() {
         return countries;
+    }
+
+    public ObfuscationConfigs withCsvSettings(CsvSettings csvSettings) {
+        this.csvSettings = Objects.requireNonNull(csvSettings, "csvSettings");
+        return this;
+    }
+
+    public CsvSettings getCsvSettings() {
+        return csvSettings;
     }
 
     public boolean isAssertTypeFits() {

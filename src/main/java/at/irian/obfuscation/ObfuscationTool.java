@@ -2,27 +2,29 @@ package at.irian.obfuscation;
 
 import at.irian.obfuscation.api.*;
 import at.irian.obfuscation.api.ObfuscationConfig.ObfuscationPreprocessor;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import groovy.lang.GroovyShell;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 public class ObfuscationTool {
 
     private final ObfuscationConfigs obfuscationConfigs;
     private final MultiFileObfuscator multiFileObfuscator;
     private ObfuscationProgressMonitor progressMonitor = ObfuscationProgressMonitor.doNothing();
-    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public ObfuscationTool(ObfuscationConfigs obfuscationConfigs) {
         this.obfuscationConfigs = obfuscationConfigs;
@@ -38,8 +40,7 @@ public class ObfuscationTool {
 
         //first, read in all fileContents
         for (String fileName : configuredFiles) {
-            String inputFilePath = Paths.get(inputDirectory, fileName).toString();
-            FileContent fileContent = readFileContent(inputFilePath);
+            FileContent fileContent = formatOf(fileName).read(Paths.get(inputDirectory, fileName));
             fileContentMap.put(fileName, fileContent);
         }
 
@@ -65,6 +66,10 @@ public class ObfuscationTool {
 
         ObfuscationMappedValueRegister register = new ObfuscationMappedValueRegister();
         List<String> processedFiles = new ArrayList<>(fileContentMap.keySet());
+
+        for (String fileName : fileContentMap.keySet()) {
+            assertConfiguredFieldsExist(obfuscationConfigs.getConfigForFile(fileName), fileContentMap.get(fileName));
+        }
 
         // First, execute preprocessors step by step (important to do this sequentially...)
         for(String fileName : fileContentMap.keySet()) {
@@ -98,14 +103,33 @@ public class ObfuscationTool {
         return new ObfuscationResult(register, processedFiles, new LinkedHashMap<>(obfuscatedFiles));
     }
 
-    public static FileContent readFileContent(String filePath) {
-        try {
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> content = objectMapper.readValue(new File(filePath), List.class);
-            return new FileContent(filePath, content);
-        } catch (IOException e) {
-            throw new RuntimeException("Error reading file: " + filePath, e);
+    /**
+     * A file with a header (CSV) must contain every configured field. Otherwise a wrong field name in the
+     * configuration would leave the original values in the output.
+     */
+    private static void assertConfiguredFieldsExist(ObfuscationConfig config, FileContent fileContent) {
+        List<String> fieldNames = fileContent.getFieldNames();
+        if (fieldNames.isEmpty()) {
+            return;
         }
+        Set<String> configuredFields = new LinkedHashSet<>();
+        config.getFieldMappings().forEach(mapping -> configuredFields.add(mapping.getField()));
+        config.getCountryFrom().ifPresent(configuredFields::add);
+        configuredFields.removeAll(fieldNames);
+        if (!configuredFields.isEmpty()) {
+            throw new IllegalArgumentException("File " + fileContent.getFileName() + " has no column for the configured fields "
+                + configuredFields + ". Columns of the file: " + fieldNames);
+        }
+    }
+
+    private FileFormat formatOf(String fileName) {
+        return fileName.toLowerCase(Locale.ROOT).endsWith(".csv")
+            ? new CsvFileFormat(obfuscationConfigs.getCsvSettings())
+            : new JsonFileFormat();
+    }
+
+    public static FileContent readFileContent(String filePath) {
+        return new JsonFileFormat().read(Paths.get(filePath));
     }
 
     public void writeFileContent(FileContent fileContent, String outputDir) {
@@ -113,9 +137,9 @@ public class ObfuscationTool {
             String fileName = Paths.get(fileContent.getFileName()).getFileName().toString();
             Path outputFile = Paths.get(outputDir, fileName);
             Files.createDirectories(Paths.get(outputDir));
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(outputFile.toFile(), fileContent.getContent());
+            formatOf(fileName).write(fileContent, outputFile);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
     }
 

@@ -1,11 +1,12 @@
 # obfuscation-tool
 
-A Java library that replaces personal and business data in JSON exports with synthetic values.
+A Java library that replaces personal and business data in JSON and CSV exports with synthetic values.
 The same input value and seed always produce the same output value, in every file and in every run.
 
 ## What it does
 
-- Reads a set of JSON files. Each file is an array of flat objects (for example one file per database table).
+- Reads a set of JSON or CSV files (for example one file per database table). A JSON file is an array of flat
+  objects. A CSV file has a header line. Both formats can be mixed in one run and use the same replacements.
 - Replaces configured fields with synthetic values: first names, last names, usernames, emails, company names,
   street names, cities, zip codes, phone numbers.
 - Derives every replacement from an HMAC-SHA256 of the original value and a seed. A person who appears in three
@@ -27,7 +28,9 @@ The same input value and seed always produce the same output value, in every fil
 - This is pseudonymization, not anonymization. Whoever has the seed can test whether a known value maps to a
   given replacement. Treat the seed like the original data.
 - Fields that are not configured are copied unchanged.
-- Only top-level fields of each object are handled. Nested objects are copied unchanged.
+- Only top-level fields of each JSON object are handled. Nested objects are copied unchanged.
+- A CSV file is written in a normal form, see CSV files. The values are the same, the quoting can differ from
+  the input.
 - All files are loaded into memory.
 - The lists of first and last names are German and English.
 - A zip code has the format of its country, but it is not a zip code of the generated city.
@@ -80,6 +83,42 @@ copied unchanged.
 
 A complete example with preprocessors and conditional replacements is in
 `src/test/resources/testObfuscationConfigs.groovy`.
+
+## CSV files
+
+A configured file whose name ends in `.csv` is read and written as CSV. All other files are read and written as
+JSON. The configuration is the same for both formats: the field names are the column names of the header.
+
+```groovy
+def config = new ObfuscationConfigs(System.getenv("OBFUSCATION_SEED"))
+    .withCsvSettings(new CsvSettings().withDelimiter(";").withCharset(StandardCharsets.ISO_8859_1))
+    .addFileConfig(new ObfuscationConfig("persons.csv")
+        .obfuscate("firstName", ObfuscationType.FIRST_NAME)
+        .obfuscate("lastName", ObfuscationType.LAST_NAME)
+    )
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `withDelimiter` | `,` | One character that separates the values |
+| `withCharset` | UTF-8 | Encoding for reading and writing |
+| `withLineSeparator` | `\n` | Line ending of the written file, `\n` or `\r\n`. Both are accepted when reading |
+| `withQuoteAllValues` | `false` | `true` puts every value in quotes. Otherwise only values that need it are quoted |
+| `withByteOrderMark` | `false` | `true` writes a byte order mark. It is always removed when reading |
+
+Rules for CSV files:
+
+- The first line is the header. Column names must be unique and not empty.
+- Every value is text. A zip code `04020` keeps its leading zero, and a replacement is text as well.
+  A `FIXED` replacement must therefore be text, unless `withAssertTypeFits(false)` is set.
+- An empty cell has no value. It is not replaced and is written as an empty cell, with or without quotes in
+  the input.
+- The obfuscation fails if a configured field is not a column of the file. A wrong field name would
+  otherwise leave the original values in the output.
+- The obfuscation fails if a row has more or fewer values than the header has columns. The message names
+  the row.
+- Blank lines are skipped. In a file with one column, a blank line is a row with an empty cell.
+- The columns keep their order. Columns that are not configured keep their values.
 
 ## Countries
 

@@ -1,0 +1,4 @@
+orderNo;customerId;contactLastName;customerTier;remark
+A-100;1;Mustermann;unknown;"deliver; ring twice"
+A-101;3;Beispiel;unknown;
+A-102;1;Mustermann;unknown;none
