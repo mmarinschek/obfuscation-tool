@@ -33,6 +33,7 @@ public class ObfuscationTool {
 
     public ObfuscationResult obfuscateFiles(String inputDirectory, String outputDirectory) {
         Collection<String> configuredFiles = obfuscationConfigs.getAllConfiguredFiles();
+        assertOutputIsNotTheInput(Paths.get(inputDirectory), Paths.get(outputDirectory));
 
         Map<String, FileContent> fileContentMap = new LinkedHashMap<>();
 
@@ -40,7 +41,7 @@ public class ObfuscationTool {
 
         //first, read in all fileContents
         for (String fileName : configuredFiles) {
-            FileContent fileContent = formatOf(fileName).read(Paths.get(inputDirectory, fileName));
+            FileContent fileContent = formatOf(fileName).read(Paths.get(inputDirectory, fileName)).named(fileName);
             fileContentMap.put(fileName, fileContent);
         }
 
@@ -132,12 +133,26 @@ public class ObfuscationTool {
         return new JsonFileFormat().read(Paths.get(filePath));
     }
 
+    private static void assertOutputIsNotTheInput(Path inputDirectory, Path outputDirectory) {
+        if (inputDirectory.toAbsolutePath().normalize().equals(outputDirectory.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException("the output directory must not be the input directory, "
+                + "the original files would be overwritten: " + outputDirectory);
+        }
+    }
+
+    /**
+     * Writes the content to its file name below the output directory, including subdirectories of the name.
+     */
     public void writeFileContent(FileContent fileContent, String outputDir) {
+        Path outputDirectory = Paths.get(outputDir).toAbsolutePath().normalize();
+        Path outputFile = outputDirectory.resolve(fileContent.getFileName()).normalize();
+        if (!outputFile.startsWith(outputDirectory)) {
+            throw new IllegalArgumentException("the file " + fileContent.getFileName()
+                + " is not inside the output directory " + outputDir);
+        }
         try {
-            String fileName = Paths.get(fileContent.getFileName()).getFileName().toString();
-            Path outputFile = Paths.get(outputDir, fileName);
-            Files.createDirectories(Paths.get(outputDir));
-            formatOf(fileName).write(fileContent, outputFile);
+            Files.createDirectories(outputFile.getParent());
+            formatOf(fileContent.getFileName()).write(fileContent, outputFile);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -173,29 +173,33 @@ public class ObfuscationStrategies {
         Optional<Object> currentRegisteredValue = context.findCurrentRegisteredValue(ObfuParam.ObfuscatedCompanyName.toString());
 
         if(currentRegisteredValue.isPresent()) {
-            String obfuscatedCompanyName = currentRegisteredValue.get().toString();
-            if (obfuscatedCompanyName.length() <= 10) {
-                return obfuscatedCompanyName;
-            }
-
-            StringBuilder shortNameBuilder = new StringBuilder();
-            String[] words = obfuscatedCompanyName.split("\\s+");
-
-            for (String word : words) {
-                if (!word.isEmpty()) {
-                    shortNameBuilder.append(word.charAt(0));
-                }
-            }
-
-            if (shortNameBuilder.length() > 2) {
-                return shortNameBuilder.toString();
-            }
-
-            return obfuscatedCompanyName.substring(0, 10);
+            String shortName = shortNameOf(currentRegisteredValue.get().toString());
+            return cutToMaxLength(shortName, context.maxLengthForCurrentField());
         }
         else {
             return obfuscateCompanyName(context, companyShortName);
         }
+    }
+
+    private static String shortNameOf(String obfuscatedCompanyName) {
+        if (obfuscatedCompanyName.length() <= 10) {
+            return obfuscatedCompanyName;
+        }
+
+        StringBuilder shortNameBuilder = new StringBuilder();
+        String[] words = obfuscatedCompanyName.split("\\s+");
+
+        for (String word : words) {
+            if (!word.isEmpty()) {
+                shortNameBuilder.append(word.charAt(0));
+            }
+        }
+
+        if (shortNameBuilder.length() > 2) {
+            return shortNameBuilder.toString();
+        }
+
+        return obfuscatedCompanyName.substring(0, 10);
     }
 
     public static String obfuscateWithRegex(ObfuscationContext context, Object value, String regex) {

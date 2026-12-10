@@ -20,7 +20,7 @@ public class ObfuscationConfigs {
     @JsonCreator
     public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed, @JsonProperty("fileConfigs") List<ObfuscationConfig> fileConfigs) {
         Objects.requireNonNull(fileConfigs, "fileConfigs");
-        this.hashSeed = Objects.requireNonNull(hashSeed, "hashSeed");
+        this.hashSeed = requireSeed(hashSeed);
         this.fileConfigMap = new LinkedHashMap<>();
 
         for(ObfuscationConfig config : fileConfigs) {
@@ -29,8 +29,15 @@ public class ObfuscationConfigs {
     }
 
     public ObfuscationConfigs(@JsonProperty("hashSeed") String hashSeed) {
-        this.hashSeed = hashSeed;
+        this.hashSeed = requireSeed(hashSeed);
         this.fileConfigMap = new LinkedHashMap<>();
+    }
+
+    private static String requireSeed(String hashSeed) {
+        if (hashSeed == null || hashSeed.isEmpty()) {
+            throw new IllegalArgumentException("the hash seed must not be null or empty");
+        }
+        return hashSeed;
     }
 
     public ObfuscationConfig getConfigForFile(String fileName) {

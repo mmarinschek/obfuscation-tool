@@ -21,6 +21,10 @@ public class FileContent {
         this.content = Objects.requireNonNull(content, "content must not be null");
     }
 
+    public FileContent named(String newFileName) {
+        return new FileContent(newFileName, fieldNames, content);
+    }
+
     public String getFileName() {
         return fileName;
     }

@@ -4,6 +4,7 @@ import groovy.lang.Closure;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -115,6 +116,25 @@ public class MultiFileObfuscatorTest {
         assertThat(obfuscatedEmail2).contains("@");
 
         assertThat(obfuscatedEmail1).isEqualTo(obfuscatedEmail2);
+    }
+
+    @Test
+    public void rowsWithoutAValueInAUniqueField_areNotADuplicate() {
+        Map<String, Object> withoutEmail = new HashMap<>();
+        withoutEmail.put("id", 1);
+        withoutEmail.put("email", null);
+        Map<String, Object> alsoWithoutEmail = new HashMap<>();
+        alsoWithoutEmail.put("id", 2);
+        alsoWithoutEmail.put("email", null);
+        FileContent fileContent = generateFileContent(withoutEmail, alsoWithoutEmail,
+            Map.of("id", 3, "email", "john.smith@examplecompany.com"));
+
+        FileContent result = obfuscateSingleFile(
+            generateObfuscationConfig(new FieldMapping("email", ObfuscationType.EMAIL)), fileContent);
+
+        assertThat(result.getFieldValueOfRow(0, "email")).isNull();
+        assertThat(result.getFieldValueOfRow(1, "email")).isNull();
+        assertThat(result.getFieldValueOfRow(2, "email")).asString().contains("@");
     }
 
     @Test

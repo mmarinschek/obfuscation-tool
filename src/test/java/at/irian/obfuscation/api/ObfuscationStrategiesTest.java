@@ -1,9 +1,12 @@
 package at.irian.obfuscation.api;
 
+import groovy.lang.Closure;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -263,6 +266,200 @@ public class ObfuscationStrategiesTest {
         }
 
         assertThat(isDistributionValid).withFailMessage("Obfuscated name distribution is too uneven").isTrue();
+    }
+
+    private static ObfuscationContext contextOfRow(FieldMapping mapping) {
+        return new ObfuscationContext(new ObfuscationMappedValueRegister(), "test", true, "id")
+            .registerCurrentData(Map.of("id", 1))
+            .registerCurrentFieldMapping(mapping);
+    }
+
+    private static FieldMapping fixed(Object replacement) {
+        return new FieldMapping("field", ObfuscationType.FIXED).withParam(ObfuParam.fixedReplacement, replacement);
+    }
+
+    @Test
+    public void email_withoutAtSign_isRejected() {
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "not an email"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void email_withADomainOfLessThanThreeCharacters_isRejected() {
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@ab"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void email_withADomainOfThreeCharacters_hasThreeDomainParts() {
+        String email = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@a.b");
+
+        assertThat(email.substring(email.indexOf('@') + 1).split("\\.")).hasSize(3);
+    }
+
+    @Test
+    public void email_withALongerDomain_hasFourDomainParts() {
+        String email = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "john@example.com");
+
+        assertThat(email.substring(email.indexOf('@') + 1).split("\\.")).hasSize(4);
+    }
+
+    @Test
+    public void email_usesTheSyntheticNamesOfTheSameRow() {
+        ObfuscationContext context = contextOfRow(new FieldMapping("email", ObfuscationType.EMAIL));
+        String firstName = ObfuscationStrategies.obfuscateFirstName(context, "Maximilian");
+        String lastName = ObfuscationStrategies.obfuscateLastName(context, "Mustermann");
+
+        String email = ObfuscationStrategies.obfuscateEmail(context, "office@example.com");
+
+        assertThat(email).startsWith(firstName.toLowerCase() + "." + lastName.toLowerCase() + "@");
+    }
+
+    @Test
+    public void email_withThreeNameParts_getsNamesFromTheWholeLocalPart() {
+        String email = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "anna.maria.muster@example.com");
+        String other = ObfuscationStrategies.obfuscateEmail(ObfuscationContext.empty(), "anna.maria.beispiel@example.com");
+
+        assertThat(email).matches("[a-zäöüß-]+\\.[a-zäöüß-]+@.+").doesNotContain("anna", "maria", "muster");
+        assertThat(email).isNotEqualTo(other);
+    }
+
+    @Test
+    public void shortCompanyName_withoutACompanyNameInTheRow_isACompanyName() {
+        ObfuscationContext context = contextOfRow(new FieldMapping("shortName", ObfuscationType.COMPANY_NAME_SHORT));
+
+        String shortName = ObfuscationStrategies.obfuscateShortCompanyName(context, "MMB");
+
+        assertThat(shortName).isEqualTo(
+            ObfuscationStrategies.obfuscateCompanyName(ObfuscationContext.empty(), "MMB"));
+    }
+
+    @Test
+    public void shortCompanyName_afterACompanyNameInTheRow_isMadeOfItsInitials() {
+        ObfuscationContext context = contextOfRow(new FieldMapping("shortName", ObfuscationType.COMPANY_NAME_SHORT));
+        String companyName = ObfuscationStrategies.obfuscateCompanyName(context, "Mustermann Maschinenbau GmbH");
+
+        String shortName = ObfuscationStrategies.obfuscateShortCompanyName(context, "MMB");
+
+        String initials = Arrays.stream(companyName.split("\\s+")).map(word -> word.substring(0, 1))
+            .collect(Collectors.joining());
+        assertThat(companyName.length()).isGreaterThan(10);
+        assertThat(shortName).isEqualTo(initials);
+    }
+
+    @Test
+    public void shortCompanyName_isNotLongerThanTheLongestOriginalShortName() {
+        ObfuscationContext context = contextOfRow(
+            new FieldMapping("shortName", ObfuscationType.COMPANY_NAME_SHORT).contentGroup("shortNames"))
+            .withMaxLength(new MaxLengthKey.ByContentGroup("shortNames"), 3);
+        ObfuscationStrategies.obfuscateCompanyName(context, "Mustermann Maschinenbau GmbH");
+
+        assertThat(ObfuscationStrategies.obfuscateShortCompanyName(context, "MMB")).hasSize(3);
+    }
+
+    @Test
+    public void streetNo_keepsTheTypeOfTheOriginal() {
+        ObfuscationContext context = ObfuscationContext.empty();
+
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, "12a")).asString().matches("\\d{3}");
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12)).isInstanceOf(Integer.class);
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12L)).isInstanceOf(Long.class);
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12.0)).isInstanceOf(Double.class);
+        assertThat((Integer) ObfuscationStrategies.obfuscateStreetNo(context, 12)).isBetween(0, 999);
+    }
+
+    @Test
+    public void streetNo_ofAnUnsupportedType_isRejected() {
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateStreetNo(ObfuscationContext.empty(), new BigDecimal("12")))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("BigDecimal");
+    }
+
+    @Test
+    public void streetNo_isTheSameForTheSameOriginal_andDiffersBetweenOriginals() {
+        ObfuscationContext context = ObfuscationContext.empty();
+        Set<Object> replacements = new HashSet<>();
+        for (int streetNo = 0; streetNo < 50; streetNo++) {
+            replacements.add(ObfuscationStrategies.obfuscateStreetNo(context, String.valueOf(streetNo)));
+        }
+
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, "12"))
+            .isEqualTo(ObfuscationStrategies.obfuscateStreetNo(context, "12"));
+        assertThat(replacements).hasSizeGreaterThan(40);
+    }
+
+    @Test
+    public void zipCode_asLong_staysALong() {
+        assertThat(ObfuscationStrategies.obfuscateZipCode(ObfuscationContext.empty(), 4020L)).isInstanceOf(Long.class);
+    }
+
+    @Test
+    public void fixedReplacement_returnsTheConstant() {
+        assertThat(ObfuscationStrategies.obfuscateByFixedReplacement(contextOfRow(fixed("REDACTED")), "secret"))
+            .isEqualTo("REDACTED");
+        assertThat(ObfuscationStrategies.obfuscateByFixedReplacement(contextOfRow(fixed(0)), 5000)).isEqualTo(0);
+    }
+
+    @Test
+    public void fixedReplacement_returnsTheResultOfAClosureThatGetsTheRowAndTheContext() {
+        Closure<Object> closure = new Closure<>(null) {
+            @Override
+            public Object call(Object... args) {
+                Map<?, ?> row = (Map<?, ?>) args[0];
+                ObfuscationContext context = (ObfuscationContext) args[1];
+                return "row " + row.get("id") + " of " + context.getCurrentFieldMapping().getField();
+            }
+        };
+
+        assertThat(ObfuscationStrategies.obfuscateByFixedReplacement(contextOfRow(fixed(closure)), "secret"))
+            .isEqualTo("row 1 of field");
+    }
+
+    @Test
+    public void fixedReplacement_ofAnotherTypeThanTheOriginal_isRejected() {
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateByFixedReplacement(contextOfRow(fixed("text")), 5000))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateByFixedReplacement(contextOfRow(fixed(0)), "secret"))
+            .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    public void fixedReplacement_ofAnotherType_isAcceptedWhenTheTypeCheckIsOff() {
+        ObfuscationContext context = new ObfuscationContext(new ObfuscationMappedValueRegister(), "test", false, "id")
+            .registerCurrentData(Map.of("id", 1))
+            .registerCurrentFieldMapping(fixed(0));
+
+        assertThat(ObfuscationStrategies.obfuscateByFixedReplacement(context, "secret")).isEqualTo(0);
+    }
+
+    @Test
+    public void fixedReplacement_withoutTheParameter_isRejected() {
+        ObfuscationContext context = contextOfRow(new FieldMapping("field", ObfuscationType.FIXED));
+
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateByFixedReplacement(context, "secret"))
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("fixedReplacement");
+    }
+
+    @Test
+    public void everyNameBasedType_givesTheSameReplacementForTheSameValue_andAnotherForAnotherSeed() {
+        for (ObfuscationType type : List.of(ObfuscationType.FIRST_NAME, ObfuscationType.LAST_NAME,
+            ObfuscationType.COMPANY_NAME, ObfuscationType.STREET_NAME, ObfuscationType.USERNAME, ObfuscationType.EMAIL,
+            ObfuscationType.TEL_NUMBER)) {
+            String original = "maximilian.mustermann@example-company.com";
+            ObfuscationContext otherSeed = new ObfuscationContext(new ObfuscationMappedValueRegister(), "other", true, "id")
+                .registerCurrentData(Map.of("id", 1))
+                .registerCurrentFieldMapping(FieldMapping.NONE_MAPPING);
+
+            Object replacement = type.obfuscate(ObfuscationContext.empty(), original);
+
+            assertThat(replacement).as(type.name()).isEqualTo(type.obfuscate(ObfuscationContext.empty(), original))
+                .isNotEqualTo(original)
+                .isNotEqualTo(type.obfuscate(otherSeed, original));
+        }
+    }
+
+    @Test
+    public void none_returnsTheValue() {
+        assertThat(ObfuscationType.NONE.obfuscate(ObfuscationContext.empty(), "value")).isEqualTo("value");
     }
 
     private String generateRandomString(Random random, int length) {

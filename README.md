@@ -12,13 +12,14 @@ The same input value and seed always produce the same output value, in every fil
 - Derives every replacement from an HMAC-SHA256 of the original value and a seed. A person who appears in three
   files gets the same synthetic name in all three, so references between files stay intact.
 - Limits each replacement to the longest original value of that field, so the result still fits the column
-  width of the system it is imported into.
+  width of the system it is imported into. `USERNAME` and `REGEX_REPLACE` are exceptions, see Obfuscation types.
 - Applies a mapping only to rows that match a condition (`setApplyIf`), for example when one `value` column
   contains phone numbers in some rows and emails in others.
 - Lets preprocessors collect values from one file and use them as replacements in another file
   (`register` / `getRegisteredValue`).
-- Fails when two different original values produce the same replacement in a field that is marked as unique
-  (default for emails).
+- Fails when two rows of a file get the same replacement in a field that is marked as unique (default for
+  emails). This also happens when the original value occurs twice. Rows without a value are not checked.
+  `checkUniqueness(false)` on the field mapping switches the check off.
 - Generates phone numbers, cities, zip codes and street names for the EU member states and Switzerland.
   The countries can be restricted for the whole configuration or for a single field (`withCountries`).
 - Works on files (`obfuscateFiles`) or on data in memory (`obfuscateInMemory`).
@@ -27,7 +28,11 @@ The same input value and seed always produce the same output value, in every fil
 
 - This is pseudonymization, not anonymization. Whoever has the seed can test whether a known value maps to a
   given replacement. Treat the seed like the original data.
-- Fields that are not configured are copied unchanged.
+- Fields that are not configured keep their values. A JSON file is written with new formatting, and a decimal
+  number can get another notation (`1.10` becomes `1.1`).
+- The configuration is a Groovy script and runs as code. Only use configurations from a source you trust.
+- An error message can contain the original value that caused the error, for example an email without `@`.
+- The output directory must not be the input directory.
 - Only top-level fields of each JSON object are handled. Nested objects are copied unchanged.
 - A CSV file is written in a normal form, see CSV files. The values are the same, the quoting can differ from
   the input.
@@ -78,7 +83,8 @@ ObfuscationTool tool = ObfuscationTool.loadFromConfigFile("obfuscationConfigs.gr
 ObfuscationResult result = tool.obfuscateFiles("input", "output");
 ```
 
-Files are processed in the order in which they are configured. A file that is listed without mappings is
+Files are processed in the order in which they are configured. A file name can contain subdirectories
+(`crm/persons.json`); the file is written to the same subdirectory of the output directory. A file that is listed without mappings is
 copied unchanged.
 
 A complete example with preprocessors and conditional replacements is in
@@ -163,7 +169,7 @@ that uses `countryFrom` with a field of the same content. Rows without a value i
 |---|---|
 | `FIRST_NAME`, `LAST_NAME` | Entry from a built-in list |
 | `CITY_NAME` | City of one of the configured countries |
-| `USERNAME` | 20 characters, starts with a letter |
+| `USERNAME` | Always 20 characters, starts with a letter. Not limited to the length of the original values |
 | `EMAIL` | `firstname.lastname@adjective.domain.tld`, uses the synthetic names of the same row if available |
 | `COMPANY_NAME` | Name, adjective and legal form |
 | `COMPANY_NAME_SHORT` | Initials of the synthetic company name of the same row |
@@ -172,7 +178,7 @@ that uses `countryFrom` with a field of the same content. Rows without a value i
 | `STREET_NO` | Up to 3 digits |
 | `ZIP_CODE` | Zip code in the format of the country, for example `1234`, `12-345` or `1234 AB`. A numeric original stays numeric |
 | `TEL_NUMBER` | `+`, the calling code of the country and digits, at most 15 digits |
-| `REGEX_REPLACE` | Hash of the part that matches a regular expression |
+| `REGEX_REPLACE` | Hash of the part that matches a regular expression. The value itself must have the form `regex::value`, so the type is of little use in a configuration. A value without a match stays unchanged |
 | `FIXED` | Constant or the result of a closure |
 | `NONE` | Value unchanged |
 

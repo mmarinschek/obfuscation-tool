@@ -1,0 +1,103 @@
+package at.irian.obfuscation;
+
+import at.irian.obfuscation.api.FileContent;
+import at.irian.obfuscation.api.ObfuscationConfig;
+import at.irian.obfuscation.api.ObfuscationConfigs;
+import at.irian.obfuscation.api.ObfuscationResult;
+import at.irian.obfuscation.api.ObfuscationType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+public class ObfuscationToolFilesTest {
+
+    private static final String PERSONS_JSON = "[{\"id\": 1, \"lastName\": \"Mustermann\"}]";
+
+    @TempDir
+    Path directory;
+
+    private Path inputDirectory;
+    private Path outputDirectory;
+
+    @BeforeEach
+    public void createDirectories() throws IOException {
+        inputDirectory = Files.createDirectory(directory.resolve("input"));
+        outputDirectory = directory.resolve("output");
+    }
+
+    private void inputFile(String fileName, String content) throws IOException {
+        Path file = inputDirectory.resolve(fileName);
+        Files.createDirectories(file.getParent());
+        Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static ObfuscationConfigs lastNameConfig(String... fileNames) {
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed");
+        for (String fileName : fileNames) {
+            configs.addFileConfig(new ObfuscationConfig(fileName).obfuscate("lastName", ObfuscationType.LAST_NAME));
+        }
+        return configs;
+    }
+
+    @Test
+    public void theResultOfObfuscateFiles_containsTheContentUnderTheConfiguredFileName() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+
+        ObfuscationResult result = new ObfuscationTool(lastNameConfig("persons.json"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        assertThat(result.getProcessedFiles()).containsExactly("persons.json");
+        assertThat(result.getObfuscatedFileContents()).containsOnlyKeys("persons.json");
+        FileContent obfuscated = result.getObfuscatedFileContents().get("persons.json");
+        assertThat(obfuscated.getFileName()).isEqualTo("persons.json");
+        assertThat(obfuscated.getFieldValueOfRow(0, "lastName")).isNotEqualTo("Mustermann");
+    }
+
+    @Test
+    public void filesInSubdirectories_areWrittenToTheSameSubdirectoryOfTheOutput() throws IOException {
+        inputFile("crm/persons.json", PERSONS_JSON);
+        inputFile("billing/persons.json", "[{\"id\": 7, \"lastName\": \"Musterfrau\"}]");
+        inputFile("billing/persons.csv", "id,lastName\n9,Beispielmann\n");
+
+        new ObfuscationTool(lastNameConfig("crm/persons.json", "billing/persons.json", "billing/persons.csv"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        FileContent crm = ObfuscationTool.readFileContent(outputDirectory.resolve("crm/persons.json").toString());
+        FileContent billing = ObfuscationTool.readFileContent(outputDirectory.resolve("billing/persons.json").toString());
+        assertThat(crm.getFieldValueOfRow(0, "id")).isEqualTo(1);
+        assertThat(billing.getFieldValueOfRow(0, "id")).isEqualTo(7);
+        assertThat(Files.readAllLines(outputDirectory.resolve("billing/persons.csv")).get(1)).startsWith("9,");
+        assertThat(outputDirectory.resolve("persons.json")).doesNotExist();
+    }
+
+    @Test
+    public void theInputDirectoryAsOutputDirectory_isRejected_andTheInputStaysAsItIs() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+        ObfuscationTool tool = new ObfuscationTool(lastNameConfig("persons.json"));
+
+        assertThatThrownBy(() -> tool.obfuscateFiles(inputDirectory.toString(), inputDirectory.toString()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("output directory");
+        assertThatThrownBy(() -> tool.obfuscateFiles(inputDirectory.toString(), inputDirectory.resolve("../input").toString()))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(new String(Files.readAllBytes(inputDirectory.resolve("persons.json")), StandardCharsets.UTF_8))
+            .isEqualTo(PERSONS_JSON);
+    }
+
+    @Test
+    public void aMissingOrEmptySeed_isRejectedWhenTheConfigurationIsCreated() {
+        assertThatThrownBy(() -> new ObfuscationConfigs(null))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("seed");
+        assertThatThrownBy(() -> new ObfuscationConfigs(""))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("seed");
+    }
+}

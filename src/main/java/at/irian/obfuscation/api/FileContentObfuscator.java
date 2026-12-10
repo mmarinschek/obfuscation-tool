@@ -65,7 +65,7 @@ public class FileContentObfuscator {
                     context.registerCurrentData(data);
                     Object obfuscatedValue = fieldValue==null?null:mapping.getObfuscationType().obfuscate(context, fieldValue);
 
-                    if(mapping.isCheckUniqueness()) {
+                    if(mapping.isCheckUniqueness() && obfuscatedValue != null) {
                         context.assertIsUnique(mapping.getField(), obfuscatedValue, fieldValue);
                     }
 
