@@ -554,6 +554,38 @@ public class CsvObfuscationToolTest {
     }
 
     @Test
+    public void partsOfATextWithTypesPerGroup_inAGroovyConfiguration_matchTheColumnsOfAnotherCsvFile() throws IOException {
+        inputFile("persons.csv", "customerNo,lastName\nKD-000017,Mustermann\nKD-000018,Li\n");
+        inputFile("notes.csv", "id,remark\n1,\"customer KD-000017, call Mustermann back\"\n2,no customer here\n"
+            + "3,\"customer KD-000018, call Li back\"\n");
+        Path configuration = directory.resolve("config.groovy");
+        Files.write(configuration, String.join("\n",
+            "import io.github.mmarinschek.obfuscation.api.*",
+            "def customerNo = { new FieldMapping('customerNo', ObfuscationType.PATTERN).withPattern('KD-######') }",
+            "def lastName = { new FieldMapping('lastName', ObfuscationType.LAST_NAME) }",
+            "new ObfuscationConfigs('seed')",
+            "    .addFileConfig(new ObfuscationConfig('notes.csv')",
+            "        .obfuscate(new FieldMapping('remark', ObfuscationType.REGEX_REPLACE)",
+            "            .withRegex('customer (\\\\S+), call (\\\\S+) back')",
+            "            .group(1, customerNo()).group(2, lastName())))",
+            "    .addFileConfig(new ObfuscationConfig('persons.csv').obfuscate(customerNo()).obfuscate(lastName()))",
+            "").getBytes(StandardCharsets.UTF_8));
+
+        ObfuscationTool.loadFromConfigFile(configuration.toString())
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        FileContent persons = output("persons.csv");
+        FileContent notes = output("notes.csv");
+        assertThat(column(persons, "customerNo")).allSatisfy(no -> assertThat(no.toString()).matches("KD-\\d{6}"))
+            .doesNotContain("KD-000017", "KD-000018");
+        assertThat(column(persons, "lastName")).doesNotContain("Mustermann");
+        assertThat(column(notes, "remark")).containsExactly(
+            "customer " + persons.getFieldValueOfRow(0, "customerNo") + ", call " + persons.getFieldValueOfRow(0, "lastName") + " back",
+            "no customer here",
+            "customer " + persons.getFieldValueOfRow(1, "customerNo") + ", call " + persons.getFieldValueOfRow(1, "lastName") + " back");
+    }
+
+    @Test
     public void aNumberFieldWithTextInACsvFile_isRejected() throws IOException {
         inputFile("staff.csv", "id,salary\n1,43500\n2,n/a\n");
         ObfuscationConfigs configs = new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("staff.csv")

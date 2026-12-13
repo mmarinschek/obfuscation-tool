@@ -300,10 +300,10 @@ public class ObfuscationStrategies {
      * The texts of the groups with a type, for the calculation of the maximum lengths.
      */
     static void forEachTypedGroup(FieldMapping mapping, String text, BiConsumer<FieldMapping, String> consumer) {
-        if (mapping.getGroupMappings().isEmpty() || mapping.findRegex().isEmpty()) {
+        if (mapping.getGroupMappings().isEmpty()) {
             return;
         }
-        Matcher matcher = mapping.findRegex().get().matcher(text);
+        Matcher matcher = mapping.findRegex().orElseThrow().matcher(text);
         while (matcher.find()) {
             mapping.getGroupMappings().forEach((number, groupMapping) -> {
                 if (matcher.start(number) >= 0) {

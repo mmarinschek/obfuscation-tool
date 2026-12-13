@@ -1,5 +1,6 @@
 package io.github.mmarinschek.obfuscation.api;
 
+import groovy.lang.Closure;
 import io.github.mmarinschek.obfuscation.api.MultiFileObfuscator.FileToObfuscate;
 import org.junit.jupiter.api.Test;
 
@@ -199,6 +200,136 @@ public class RegexReplaceObfuscationTest {
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("withRegex");
         assertThatThrownBy(() -> new FieldMapping("lastName", ObfuscationType.LAST_NAME).group(1, ObfuscationType.NUMBER))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("REGEX_REPLACE");
+    }
+
+    @Test
+    public void anEmptyGroup_isSkipped() {
+        String replacement = obfuscateOne(remark("ref (\\d*)x").group(1, ObfuscationType.NUMBER), "ref x and ref 12x");
+
+        assertThat(replacement).matches("ref x and ref \\d{2}x").isNotEqualTo("ref x and ref 12x");
+    }
+
+    @Test
+    public void twoGroupsWithATypeThatOverlap_areRejected() {
+        FieldMapping mapping = remark("((\\d+))").group(1, ObfuscationType.NUMBER).group(2, ObfuscationType.NUMBER);
+
+        assertThatThrownBy(() -> obfuscate(mapping, "ref 4711"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("remark").hasMessageContaining("(?:")
+            .hasMessageNotContaining("4711");
+    }
+
+    @Test
+    public void aLetterOutsideAToZ_staysAsItIs() {
+        assertThat(obfuscateOne(remark("K\\S+"), "see Kä-1 today")).matches("see [A-Z]ä-\\d today");
+    }
+
+    @Test
+    public void aGroupWithAFixedReplacement_getsThatText() {
+        FieldMapping fixed = new FieldMapping("remark#1", ObfuscationType.FIXED).withParam(ObfuParam.fixedReplacement, "XXX");
+
+        assertThat(obfuscateOne(remark("for (\\w+)").group(1, fixed), "ref for Mustermann.")).isEqualTo("ref for XXX.");
+    }
+
+    @Test
+    public void aGroupWithoutReplacement_isRejected() {
+        Closure<Object> noReplacement = new Closure<>(null) {
+            @Override
+            public Object call(Object... args) {
+                return null;
+            }
+        };
+        FieldMapping fixed = new FieldMapping("remark#1", ObfuscationType.FIXED).withParam(ObfuParam.fixedReplacement, noReplacement);
+
+        assertThatThrownBy(() -> obfuscate(remark("for (\\w+)").group(1, fixed), "ref for Mustermann"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("remark").hasMessageNotContaining("Mustermann");
+    }
+
+    @Test
+    public void aGroupWithALetterPattern_andACountrySpecificGroup_areReplaced() {
+        FieldMapping mapping = remark("code (\\w+) in (\\w+)")
+            .group(1, new FieldMapping("code", ObfuscationType.PATTERN).withPattern("???"))
+            .group(2, ObfuscationType.CITY_NAME);
+
+        String replacement = obfuscateOne(mapping, "code ABC in Klagenfurt, done");
+
+        assertThat(replacement).matches("code [A-Z]{3} in \\S.*, done").doesNotContain("Klagenfurt");
+    }
+
+    @Test
+    public void aGroupWithATypeThatDidNotTakePartInTheMatch_isSkipped() {
+        FieldMapping mapping = remark("ref (\\d+)|customer (\\d+)").group(2, ObfuscationType.NUMBER);
+
+        assertThat(obfuscate(mapping, "ref 12", "customer 990017"))
+            .satisfiesExactly(
+                first -> assertThat(first.toString()).matches("ref \\d{2}"),
+                second -> assertThat(second.toString()).matches("customer [1-9]\\d{5}").isNotEqualTo("customer 990017"));
+    }
+
+    @Test
+    public void aNameInAGroup_doesNotChangeTheNamesOfTheRowThatTheEmailUses() {
+        List<FieldMapping> mappings = List.of(
+            new FieldMapping("firstName", ObfuscationType.FIRST_NAME),
+            new FieldMapping("lastName", ObfuscationType.LAST_NAME),
+            remark("contact (\\w+) (\\w+)").group(1, ObfuscationType.FIRST_NAME).group(2, ObfuscationType.LAST_NAME),
+            new FieldMapping("email", ObfuscationType.EMAIL));
+        Map<String, Object> row = obfuscateRows(mappings, List.of(Map.of("id", 1, "firstName", "Maximilian",
+            "lastName", "Mustermann", "remark", "contact Erika Musterfrau",
+            "email", "maximilian.mustermann@a-very-long-domain-of-the-company.example"))).get(0);
+
+        assertThat(row.get("email").toString())
+            .startsWith((row.get("firstName") + "." + row.get("lastName") + "@").toLowerCase());
+        assertThat(row.get("remark").toString())
+            .isNotEqualTo("contact " + row.get("firstName") + " " + row.get("lastName"))
+            .doesNotContain("Erika", "Musterfrau");
+    }
+
+    @Test
+    public void anEmailInAGroup_isReplacedWithoutTheNamesOfTheRow() {
+        List<FieldMapping> mappings = List.of(
+            new FieldMapping("firstName", ObfuscationType.FIRST_NAME),
+            new FieldMapping("lastName", ObfuscationType.LAST_NAME),
+            remark("mail (\\S+@\\S+)").group(1, ObfuscationType.EMAIL));
+        Map<String, Object> row = obfuscateRows(mappings, List.of(Map.of("id", 1, "firstName", "Maximilian",
+            "lastName", "Mustermann", "remark", "mail erika.musterfrau@a-very-long-domain.example"))).get(0);
+
+        assertThat(row.get("remark").toString()).matches("mail \\S+\\.\\S+@\\S+")
+            .doesNotContain("erika", "musterfrau")
+            .doesNotStartWith(("mail " + row.get("firstName") + "." + row.get("lastName") + "@").toLowerCase());
+    }
+
+    @Test
+    public void aGroupWithTheFieldMappingOfAColumn_getsTheReplacementOfThatColumn_inAnotherFile() {
+        List<String> lastNames = List.of("Mustermann", "Li", "Oberhuber-Schmidinger");
+        List<Map<String, Object>> persons = lastNames.stream().map(name -> Map.<String, Object>of("lastName", name))
+            .collect(Collectors.toList());
+        List<Map<String, Object>> notes = lastNames.stream().map(name -> Map.<String, Object>of("remark", "call " + name + " back"))
+            .collect(Collectors.toList());
+        FieldMapping lastName = new FieldMapping("lastName", ObfuscationType.LAST_NAME);
+
+        Map<String, FileContent> result = new MultiFileObfuscator().obfuscateAll(List.of(
+            new FileToObfuscate(new ObfuscationConfig("notes.json", List.of(
+                remark("call (\\S+) back").group(1, new FieldMapping("lastName", ObfuscationType.LAST_NAME)))),
+                new FileContent("notes.json", notes)),
+            new FileToObfuscate(new ObfuscationConfig("persons.json", List.of(lastName)), new FileContent("persons.json", persons))));
+
+        for (int i = 0; i < lastNames.size(); i++) {
+            Object replacedName = result.get("persons.json").getContent().get(i).get("lastName");
+            assertThat(replacedName).isNotEqualTo(lastNames.get(i));
+            assertThat(result.get("notes.json").getContent().get(i).get("remark")).isEqualTo("call " + replacedName + " back");
+        }
+    }
+
+    @Test
+    public void group_rejectsAFieldMappingWithACondition() {
+        Closure<Boolean> always = new Closure<>(null) {
+            @Override
+            public Boolean call(Object... args) {
+                return true;
+            }
+        };
+
+        assertThatThrownBy(() -> remark("(\\d+)").group(1, new FieldMapping("salary", ObfuscationType.NUMBER).setApplyIf(always)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("condition");
     }
 
     @Test
