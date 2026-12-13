@@ -34,8 +34,27 @@ public class RowBasedObfuscationTest {
         assertThat(obfuscate(COMPANY_AND_SHORT_NAME, rows)).allSatisfy(row -> {
             String[] words = row.get("company").toString().split("\\s+");
             String firstInitials = Arrays.stream(words).limit(2).map(word -> word.substring(0, 1)).collect(Collectors.joining());
-            assertThat(row.get("shortName").toString()).hasSizeBetween(4, 7).startsWith(firstInitials).doesNotContain(" ");
+            assertThat(row.get("shortName").toString()).hasSizeBetween(3, 4).startsWith(firstInitials).doesNotContain(" ", "&");
         });
+    }
+
+    @Test
+    public void theShortName_isBuiltFromTheCompanyNameAsItIsWritten_alsoWhenThatNameIsCut() {
+        List<Map<String, Object>> rows = IntStream.range(0, 80)
+            .mapToObj(i -> Map.<String, Object>of("id", i, "company", String.format("Company %04d", i),
+                "shortName", String.format("Short %04d", i)))
+            .collect(Collectors.toList());
+
+        List<Map<String, Object>> result = obfuscate(COMPANY_AND_SHORT_NAME, rows);
+
+        assertThat(result).allSatisfy(row -> {
+            String company = row.get("company").toString();
+            String[] words = company.split("\\s+");
+            String initials = Arrays.stream(words).map(word -> word.substring(0, 1)).collect(Collectors.joining());
+            assertThat(company).hasSize(12);
+            assertThat(row.get("shortName")).isEqualTo(words.length > 2 ? initials : company.substring(0, 10));
+        });
+        assertThat(result).extracting(row -> row.get("shortName").toString().length()).contains(3, 10);
     }
 
     private static Object shortNameFor(String registeredCompanyName) {
@@ -49,6 +68,7 @@ public class RowBasedObfuscationTest {
         assertThat(shortNameFor("Acme AG")).isEqualTo("Acme AG");
         assertThat(shortNameFor("Mustermann Holding International")).isEqualTo("MHI");
         assertThat(shortNameFor("Mustermann Holding")).isEqualTo("Mustermann");
+        assertThat(shortNameFor("Helena Leonard Virtual GmbH & Co. KG")).isEqualTo("HLVG");
     }
 
     @Test

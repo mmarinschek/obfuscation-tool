@@ -231,7 +231,7 @@ that uses `countryFrom` with a field of the same content. Rows without a value i
 | `USERNAME` | Always 20 characters, starts with a letter. Not limited to the length of the original values |
 | `EMAIL` | `firstname.lastname@adjective.domain.tld`, uses the synthetic names of the same row if available |
 | `COMPANY_NAME` | Name, adjective and legal form |
-| `COMPANY_NAME_SHORT` | Initials of the synthetic company name of the same row |
+| `COMPANY_NAME_SHORT` | Up to four initials of the synthetic company name of the same row, as that name is written to the file. A name of at most 10 characters is taken as it is, a longer name of one or two words is cut to 10 characters |
 | `STREET_NAME` | Name with a street word of the country, for example `Rue Anna Weber` or `Anna Weber Gasse` |
 | `COUNTRY_CODE` | ISO 3166 alpha-2 code of the country of the row, for example `CH` |
 | `STREET_NO` | Up to 3 digits |

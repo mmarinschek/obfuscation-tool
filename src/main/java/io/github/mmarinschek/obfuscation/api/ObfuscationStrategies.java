@@ -9,6 +9,7 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -113,9 +115,11 @@ public class ObfuscationStrategies {
         String creativeAdjective = getSyntheticName(context, "companyAdjective:" + original, SyntheticNames.CREATIVE_ADJECTIVES);
         String companyEnding = getSyntheticName(context, "companyEnding:" + original, SyntheticNames.COMPANY_ENDINGS);
 
-        String obfuscatedCompanyName = String.format("%s %s %s %s", firstName, lastName, creativeAdjective, companyEnding);
+        String obfuscatedCompanyName = cutToMaxLength(
+            String.format("%s %s %s %s", firstName, lastName, creativeAdjective, companyEnding),
+            context.maxLengthForCurrentField());
         context.registerIfIdValuePresent(ObfuParam.ObfuscatedCompanyName.toString(), obfuscatedCompanyName);
-        return cutToMaxLength(obfuscatedCompanyName, context.maxLengthForCurrentField());
+        return obfuscatedCompanyName;
     }
 
     public static String obfuscateStreetName(ObfuscationContext context, Object streetName) {
@@ -146,22 +150,24 @@ public class ObfuscationStrategies {
         }
     }
 
+    /**
+     * A generated company name has four parts: first name, last name, adjective and ending. An ending of
+     * several words like "GmbH & Co. KG" gives one initial.
+     */
+    private static final int MAX_INITIALS_OF_SHORT_COMPANY_NAME = 4;
+
     private static String shortNameOf(String obfuscatedCompanyName) {
         if (obfuscatedCompanyName.length() <= 10) {
             return obfuscatedCompanyName;
         }
 
-        StringBuilder shortNameBuilder = new StringBuilder();
-        String[] words = obfuscatedCompanyName.split("\\s+");
+        String initials = Arrays.stream(obfuscatedCompanyName.trim().split("\\s+"))
+            .limit(MAX_INITIALS_OF_SHORT_COMPANY_NAME)
+            .map(word -> word.substring(0, 1))
+            .collect(Collectors.joining());
 
-        for (String word : words) {
-            if (!word.isEmpty()) {
-                shortNameBuilder.append(word.charAt(0));
-            }
-        }
-
-        if (shortNameBuilder.length() > 2) {
-            return shortNameBuilder.toString();
+        if (initials.length() > 2) {
+            return initials;
         }
 
         return obfuscatedCompanyName.substring(0, 10);
