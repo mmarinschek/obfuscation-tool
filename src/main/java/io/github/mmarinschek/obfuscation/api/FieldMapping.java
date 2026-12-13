@@ -28,6 +28,7 @@ public class FieldMapping {
     private List<BigDecimal> bounds = List.of();
     private String pattern;
     private Pattern regex;
+    private final Map<Integer, FieldMapping> groupMappings = new HashMap<>();
 
     static final char DIGIT_PLACEHOLDER = '#';
     static final char LETTER_PLACEHOLDER = '?';
@@ -139,6 +140,39 @@ public class FieldMapping {
 
     public Optional<Pattern> findRegex() {
         return Optional.ofNullable(regex);
+    }
+
+    /**
+     * The group with this number is replaced like a field of the given type.
+     */
+    public FieldMapping group(int number, ObfuscationType type) {
+        return group(number, new FieldMapping(field + "#" + number, type));
+    }
+
+    /**
+     * The group with this number is replaced like a field with the given mapping. A mapping with the field
+     * name or content group of a column gives the group the replacement of that column.
+     */
+    public FieldMapping group(int number, FieldMapping groupMapping) {
+        requireType(ObfuscationType.REGEX_REPLACE, "group");
+        if (regex == null) {
+            throw new IllegalStateException("set the expression of field " + field + " with withRegex before its groups");
+        }
+        int groupCount = regex.matcher("").groupCount();
+        if (number < 1 || number > groupCount) {
+            throw new IllegalArgumentException("the expression of field " + field + " has no group " + number
+                + ", it has " + groupCount + " groups");
+        }
+        if (groupMapping.getObfuscationType() == ObfuscationType.REGEX_REPLACE || groupMapping.hasExplicitFilter()) {
+            throw new IllegalArgumentException("group " + number + " of field " + field
+                + " cannot have the type REGEX_REPLACE or a condition");
+        }
+        groupMappings.put(number, groupMapping);
+        return this;
+    }
+
+    public Map<Integer, FieldMapping> getGroupMappings() {
+        return groupMappings;
     }
 
     private void requireType(ObfuscationType requiredType, String setting) {

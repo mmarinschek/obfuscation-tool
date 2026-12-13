@@ -8,10 +8,15 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -190,34 +195,122 @@ public class ObfuscationStrategies {
                 + " the type " + value.getClass().getSimpleName() + " and not text");
         }
         String text = (String) value;
-        BitSet toReplace = positionsToReplace(regex.matcher(text));
-        if (toReplace.isEmpty()) {
+        FieldMapping mapping = context.getCurrentFieldMapping();
+        BitSet characterWise = new BitSet();
+        List<TypedGroup> typedGroups = new ArrayList<>();
+        collectPartsToReplace(mapping, regex.matcher(text), characterWise, typedGroups);
+        if (characterWise.isEmpty() && typedGroups.isEmpty()) {
             return text;
         }
         context.registerMatchOfCurrentFieldMapping();
 
-        StringBuilder result = new StringBuilder(text);
-        for (int start = toReplace.nextSetBit(0); start >= 0; ) {
-            int end = toReplace.nextClearBit(start);
-            result.replace(start, end, sameKindOfCharacters(context, text.substring(start, end)));
-            start = toReplace.nextSetBit(end);
+        Map<Integer, Integer> endByStart = new TreeMap<>();
+        Map<Integer, String> replacementByStart = new HashMap<>();
+        for (int start = characterWise.nextSetBit(0); start >= 0; ) {
+            int end = characterWise.nextClearBit(start);
+            endByStart.put(start, end);
+            replacementByStart.put(start, sameKindOfCharacters(context, text.substring(start, end)));
+            start = characterWise.nextSetBit(end);
         }
-        return result.toString();
+        for (TypedGroup group : typedGroups) {
+            endByStart.put(group.start, group.end);
+            replacementByStart.put(group.start, replacementOfGroup(context, mapping, group, text));
+        }
+
+        StringBuilder result = new StringBuilder();
+        int position = 0;
+        for (Map.Entry<Integer, Integer> part : endByStart.entrySet()) {
+            result.append(text, position, part.getKey()).append(replacementByStart.get(part.getKey()));
+            position = part.getValue();
+        }
+        return result.append(text, position, text.length()).toString();
     }
 
-    private static BitSet positionsToReplace(Matcher matcher) {
-        BitSet positions = new BitSet();
+    private static final class TypedGroup {
+        private final int number;
+        private final int start;
+        private final int end;
+        private final FieldMapping mapping;
+
+        private TypedGroup(int number, int start, int end, FieldMapping mapping) {
+            this.number = number;
+            this.start = start;
+            this.end = end;
+            this.mapping = mapping;
+        }
+    }
+
+    private static void collectPartsToReplace(FieldMapping mapping, Matcher matcher, BitSet characterWise,
+                                              List<TypedGroup> typedGroups) {
+        BitSet typed = new BitSet();
         while (matcher.find()) {
             if (matcher.groupCount() == 0) {
-                positions.set(matcher.start(), matcher.end());
+                characterWise.set(matcher.start(), matcher.end());
             }
-            for (int group = 1; group <= matcher.groupCount(); group++) {
-                if (matcher.start(group) >= 0) {
-                    positions.set(matcher.start(group), matcher.end(group));
+            for (int number = 1; number <= matcher.groupCount(); number++) {
+                int start = matcher.start(number);
+                int end = matcher.end(number);
+                if (start < 0 || start == end) {
+                    continue;
+                }
+                FieldMapping groupMapping = mapping.getGroupMappings().get(number);
+                if (groupMapping == null) {
+                    characterWise.set(start, end);
+                } else {
+                    if (!typed.get(start, end).isEmpty()) {
+                        throw groupInsideAnotherGroup(mapping, number);
+                    }
+                    typed.set(start, end);
+                    typedGroups.add(new TypedGroup(number, start, end, groupMapping));
                 }
             }
         }
-        return positions;
+        for (TypedGroup group : typedGroups) {
+            if (!characterWise.get(group.start, group.end).isEmpty()) {
+                throw groupInsideAnotherGroup(mapping, group.number);
+            }
+        }
+    }
+
+    private static IllegalStateException groupInsideAnotherGroup(FieldMapping mapping, int number) {
+        return new IllegalStateException("group " + number + " of field " + mapping.getField() + " has a type and"
+            + " overlaps another group. Write the other group without capturing, as (?:...)");
+    }
+
+    /**
+     * The group is replaced like a field with the mapping of the group. It has no row: the registers by id
+     * belong to the columns of the row and are neither read nor written.
+     */
+    private static String replacementOfGroup(ObfuscationContext context, FieldMapping mapping, TypedGroup group, String text) {
+        Map<String, Object> row = context.getCurrentData();
+        context.registerCurrentFieldMapping(group.mapping).registerCurrentData(Map.of());
+        try {
+            Object replacement = group.mapping.getObfuscationType().obfuscate(context, text.substring(group.start, group.end));
+            if (replacement == null) {
+                throw new IllegalStateException("group " + group.number + " of field " + mapping.getField()
+                    + " got no replacement");
+            }
+            return replacement.toString();
+        } finally {
+            context.registerCurrentFieldMapping(mapping).registerCurrentData(row);
+        }
+    }
+
+    /**
+     * The texts of the groups with a type, for the calculation of the maximum lengths.
+     */
+    static void forEachTypedGroup(FieldMapping mapping, String text, BiConsumer<FieldMapping, String> consumer) {
+        if (mapping.getGroupMappings().isEmpty() || mapping.findRegex().isEmpty()) {
+            return;
+        }
+        Matcher matcher = mapping.findRegex().get().matcher(text);
+        while (matcher.find()) {
+            mapping.getGroupMappings().forEach((number, groupMapping) -> {
+                if (matcher.start(number) >= 0) {
+                    consumer.accept(groupMapping, matcher.group(number));
+                }
+            });
+        }
     }
 
     private static String sameKindOfCharacters(ObfuscationContext context, String text) {

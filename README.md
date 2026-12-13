@@ -296,6 +296,28 @@ Both types give the same replacement for the same original and seed, in every fi
 - A value without a match stays as it is. The obfuscation fails if the expression matches no value of a file
   that has rows; `mayMatchNoRow()` on the field mapping allows that.
 - The type is for text. A field with numbers in a JSON file is rejected, use `NUMBER` for it.
+
+A group can get its own type by its number. It is then replaced like a field of that type:
+
+```groovy
+.obfuscate(new FieldMapping("remark", ObfuscationType.REGEX_REPLACE)
+    .withRegex("customer (\\S+), contact (\\w+) (\\w+), salary (\\d+)")
+    .group(1, new FieldMapping("customerNo", ObfuscationType.PATTERN).withPattern("KD-######"))
+    .group(2, ObfuscationType.FIRST_NAME)
+    .group(3, new FieldMapping("lastName", ObfuscationType.LAST_NAME))
+    .group(4, new FieldMapping("salary", ObfuscationType.NUMBER).within(0, 30000, 60000, 100000)))
+```
+
+- `group(number, type)` is the short form. `group(number, fieldMapping)` takes a field mapping with all its
+  settings (`within`, `withPattern`, `withCountries`, `contentGroup`).
+- A field mapping with the field name or content group of a column, and the same settings, gives the group
+  the replacement of that column: the last name in the remark is replaced by the same name as in the
+  `lastName` column. The maximum length is then also shared with the column.
+- A group without a type is replaced character by character. A group of type `NONE` stays as it is.
+- A group with a type must not overlap another group. Write the surrounding group without capturing, as
+  `(?:...)`.
+- A group has no row. `EMAIL` in a group does not use the names of the row, so it can differ from an
+  `EMAIL` column that is built from the name columns. A `FIXED` closure in a group gets an empty row.
 - An expression finds what has a fixed form. It does not find names in free text.
 
 ## License

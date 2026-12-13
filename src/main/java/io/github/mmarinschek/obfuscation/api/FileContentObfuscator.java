@@ -16,14 +16,19 @@ public class FileContentObfuscator {
 
                 boolean shouldCount = !mapping.hasExplicitFilter() || mapping.getApplyIf().call(row);
                 if (shouldCount) {
-                    int length = ((String) value).length();
-                    if (mapping.getContentGroup() != null) {
-                        context.updateMaxLength(new MaxLengthKey.ByContentGroup(mapping.getContentGroup()), length);
-                    } else {
-                        context.updateMaxLength(new MaxLengthKey.ByFieldName(mapping.getField()), length);
-                    }
+                    updateMaxLength(context, mapping, ((String) value).length());
+                    ObfuscationStrategies.forEachTypedGroup(mapping, (String) value,
+                        (groupMapping, groupText) -> updateMaxLength(context, groupMapping, groupText.length()));
                 }
             }
+        }
+    }
+
+    private static void updateMaxLength(ObfuscationContext context, FieldMapping mapping, int length) {
+        if (mapping.getContentGroup() != null) {
+            context.updateMaxLength(new MaxLengthKey.ByContentGroup(mapping.getContentGroup()), length);
+        } else {
+            context.updateMaxLength(new MaxLengthKey.ByFieldName(mapping.getField()), length);
         }
     }
 

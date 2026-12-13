@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -99,6 +102,103 @@ public class RegexReplaceObfuscationTest {
     @Test
     public void anExpressionThatMatchesNoValue_isAccepted_whenTheMappingAllowsIt() {
         assertThat(obfuscate(remark("\\d{4,}").mayMatchNoRow(), "no number here")).containsExactly("no number here");
+    }
+
+    private static final String CONTACT = "customer (\\S+), contact (\\w+) (\\w+), salary (\\d+)";
+
+    private static FieldMapping contactRemark() {
+        return remark(CONTACT)
+            .group(1, new FieldMapping("customerNo", ObfuscationType.PATTERN).withPattern("KD-######"))
+            .group(2, ObfuscationType.FIRST_NAME)
+            .group(3, new FieldMapping("lastName", ObfuscationType.LAST_NAME))
+            .group(4, new FieldMapping("salary", ObfuscationType.NUMBER).within(0, 30000, 60000, 100000));
+    }
+
+    private static List<Map<String, Object>> obfuscateRows(List<FieldMapping> mappings, List<Map<String, Object>> rows) {
+        return new MultiFileObfuscator().obfuscateAll(List.of(new FileToObfuscate(
+            new ObfuscationConfig("orders.json", mappings), new FileContent("orders.json", rows))))
+            .get("orders.json").getContent();
+    }
+
+    @Test
+    public void aGroupWithAType_isReplacedLikeAFieldOfThatType() {
+        String replacement = obfuscateOne(contactRemark(), "note: customer KD-000017, contact Maximilian Mustermann, salary 43500.");
+
+        Matcher parts = Pattern.compile("note: customer (KD-\\d{6}), contact (\\w+) (\\w+), salary (\\d{5})\\.").matcher(replacement);
+        assertThat(parts.matches()).as(replacement).isTrue();
+        assertThat(parts.group(1)).isNotEqualTo("KD-000017");
+        assertThat(SyntheticNames.FIRST_NAMES).contains(parts.group(2));
+        assertThat(SyntheticNames.LAST_NAMES).contains(parts.group(3));
+        assertThat(Integer.parseInt(parts.group(4))).isBetween(30000, 59999);
+        assertThat(replacement).doesNotContain("Maximilian", "Mustermann", "43500");
+    }
+
+    @Test
+    public void aGroupWithTheFieldMappingOfAColumn_getsTheReplacementOfThatColumn() {
+        List<Map<String, Object>> rows = obfuscateRows(
+            List.of(
+                new FieldMapping("lastName", ObfuscationType.LAST_NAME),
+                new FieldMapping("customerNo", ObfuscationType.PATTERN).withPattern("KD-######"),
+                new FieldMapping("salary", ObfuscationType.NUMBER).within(0, 30000, 60000, 100000),
+                contactRemark()),
+            List.of(
+                Map.of("lastName", "Mustermann", "customerNo", "KD-000017", "salary", 43500,
+                    "remark", "customer KD-000017, contact Maximilian Mustermann, salary 43500"),
+                Map.of("lastName", "Li", "customerNo", "KD-000018", "salary", 9000,
+                    "remark", "nothing to replace here")));
+
+        Map<String, Object> row = rows.get(0);
+        assertThat(row.get("lastName")).isNotEqualTo("Mustermann");
+        assertThat(row.get("remark").toString())
+            .startsWith("customer " + row.get("customerNo") + ", contact ")
+            .endsWith(" " + row.get("lastName") + ", salary " + row.get("salary"));
+        assertThat(rows.get(1).get("remark")).isEqualTo("nothing to replace here");
+    }
+
+    @Test
+    public void aNameInAGroup_isNotLongerThanTheLongestOriginalOfThatGroup() {
+        FieldMapping mapping = remark("contact (\\w+)").group(1, ObfuscationType.LAST_NAME);
+        String[] remarks = IntStream.range(0, 60).mapToObj(i -> "contact L" + (char) ('a' + i % 26) + (i % 2 == 0 ? "x" : "xy"))
+            .toArray(String[]::new);
+
+        assertThat(obfuscate(mapping, (Object[]) remarks))
+            .allSatisfy(remark -> assertThat(remark.toString()).matches("contact \\S{1,4}"));
+    }
+
+    @Test
+    public void aGroupWithoutAType_isReplacedCharacterByCharacter_nextToGroupsWithAType() {
+        String replacement = obfuscateOne(remark("ref (\\d+) for (\\w+)").group(2, ObfuscationType.LAST_NAME), "ref 4711 for Mustermann");
+
+        assertThat(replacement).matches("ref \\d{4} for \\w+").doesNotContain("4711", "Mustermann");
+    }
+
+    @Test
+    public void aGroupOfTypeNone_staysAsItIs() {
+        String replacement = obfuscateOne(remark("(\\w+) ref (\\d+)").group(1, ObfuscationType.NONE), "ACME ref 4711");
+
+        assertThat(replacement).matches("ACME ref \\d{4}").isNotEqualTo("ACME ref 4711");
+    }
+
+    @Test
+    public void aGroupWithAType_insideAnotherGroup_isRejected() {
+        FieldMapping mapping = remark("(ref (\\d+))").group(2, ObfuscationType.NUMBER);
+
+        assertThatThrownBy(() -> obfuscate(mapping, "ref 4711"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("remark").hasMessageContaining("(?:");
+    }
+
+    @Test
+    public void group_rejectsNumbersThatTheExpressionDoesNotHave_andUnsuitableMappings() {
+        assertThatThrownBy(() -> remark("(\\d+)").group(2, ObfuscationType.NUMBER))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("2");
+        assertThatThrownBy(() -> remark("(\\d+)").group(0, ObfuscationType.NUMBER))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> remark("(\\d+)").group(1, ObfuscationType.REGEX_REPLACE))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("REGEX_REPLACE");
+        assertThatThrownBy(() -> new FieldMapping("remark", ObfuscationType.REGEX_REPLACE).group(1, ObfuscationType.NUMBER))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("withRegex");
+        assertThatThrownBy(() -> new FieldMapping("lastName", ObfuscationType.LAST_NAME).group(1, ObfuscationType.NUMBER))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("REGEX_REPLACE");
     }
 
     @Test
