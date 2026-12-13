@@ -67,25 +67,12 @@ public class ObfuscationStrategies {
     }
 
     private static String convertToEmailString(String string) {
-        String[] parts = string.trim().toLowerCase().split("\\s+");
-        StringBuilder emailBuilder = new StringBuilder();
-
-        for (int i = 0; i < parts.length; i++) {
-            String cleaned = parts[i].replaceAll("[^a-z0-9]", "");
-            if (!cleaned.isEmpty()) {
-                emailBuilder.append(cleaned);
-                if (i < parts.length - 1) {
-                    emailBuilder.append('-');
-                }
-            }
-        }
-
-        return emailBuilder.toString();
+        return string.toLowerCase().replaceAll("[^a-z0-9]", "");
     }
 
     private static String capitalizeFirstLetter(String input) {
-        if (input == null || input.isEmpty()) {
-            return input;  // Return as is if null or empty
+        if (input.isEmpty()) {
+            return input;
         }
         return input.substring(0, 1).toUpperCase() + input.substring(1).toLowerCase();
     }
@@ -596,28 +583,9 @@ public class ObfuscationStrategies {
             this.result = result;
             this.remainder = remainder;
         }
-
-        @Override
-        public boolean equals(Object o) {
-            if (o == null || getClass() != o.getClass()) return false;
-
-            StringBigIntegerPair that = (StringBigIntegerPair) o;
-            return Objects.equals(result, that.result) && Objects.equals(remainder, that.remainder);
-        }
-
-        @Override
-        public int hashCode() {
-            int result1 = Objects.hashCode(result);
-            result1 = 31 * result1 + Objects.hashCode(remainder);
-            return result1;
-        }
     }
 
     private static StringBigIntegerPair generateObfuscatedString(BigInteger value, String charset, int length) {
-        if (charset == null || charset.isEmpty()) {
-            throw new IllegalArgumentException("Charset must contain at least one character.");
-        }
-
         StringBuilder obfuscatedChars = new StringBuilder();
         BigInteger remainder = value;
 

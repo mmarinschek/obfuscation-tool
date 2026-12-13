@@ -57,6 +57,7 @@ public class NumberAndPatternObfuscationTest {
         assertThat(obfuscate(number(), new BigInteger("12345678901234567890"))).isInstanceOf(BigInteger.class);
         assertThat(obfuscate(number(), new BigDecimal("43500.50"))).isInstanceOf(BigDecimal.class);
         assertThat(obfuscate(number(), 43500.5)).isInstanceOf(Double.class);
+        assertThat(obfuscate(number(), 43500.5f)).isInstanceOf(Double.class);
         assertThat(obfuscate(number(), "43500")).isInstanceOf(String.class);
     }
 

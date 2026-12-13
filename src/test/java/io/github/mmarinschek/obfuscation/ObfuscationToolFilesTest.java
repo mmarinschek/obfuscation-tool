@@ -10,9 +10,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -141,6 +144,105 @@ public class ObfuscationToolFilesTest {
         FileContent obfuscated = ObfuscationTool.readFileContent(outputDirectory.resolve("addresses.json").toString());
         assertThat(obfuscated.getFieldValueOfRow(0, "streetNo")).isInstanceOf(Number.class);
         assertThat(obfuscated.getFieldValueOfRow(0, "zip")).isInstanceOf(Number.class);
+    }
+
+    @Test
+    public void theProgressMonitor_isToldEveryStep() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+        List<String> steps = new ArrayList<>();
+        ObfuscationProgressMonitor monitor = new ObfuscationProgressMonitor() {
+            @Override
+            public void obfuscationStarted() {
+                steps.add("started");
+            }
+
+            @Override
+            public void fileContentRead() {
+                steps.add("read");
+            }
+
+            @Override
+            public void filePreprocessed(String fileName) {
+                steps.add("preprocessed " + fileName);
+            }
+
+            @Override
+            public void obfuscatedFile(String fileName) {
+                steps.add("obfuscated " + fileName);
+            }
+
+            @Override
+            public void obfuscationFinished() {
+                steps.add("finished");
+            }
+        };
+
+        new ObfuscationTool(lastNameConfig("persons.json")).withProgressMonitor(monitor)
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        assertThat(steps).containsExactly("started", "read", "preprocessed persons.json", "obfuscated persons.json", "finished");
+    }
+
+    @Test
+    public void theLoggingProgressMonitor_doesNotChangeTheResult() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+
+        new ObfuscationTool(lastNameConfig("persons.json")).withProgressMonitor(ObfuscationProgressMonitor.log())
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        FileContent obfuscated = ObfuscationTool.readFileContent(outputDirectory.resolve("persons.json").toString());
+        assertThat(obfuscated.getFieldValueOfRow(0, "lastName")).isNotEqualTo("Mustermann");
+    }
+
+    @Test
+    public void theToolGivesTheConfigOfAFile() {
+        assertThat(new ObfuscationTool(lastNameConfig("persons.json")).getFileConfig("persons.json").getFileName())
+            .isEqualTo("persons.json");
+    }
+
+    @Test
+    public void aConfigurationFileThatIsNoValidScript_isRejected() throws IOException {
+        Path configuration = directory.resolve("config.groovy");
+        Files.write(configuration, "new ObfuscationConfigs('seed'".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> ObfuscationTool.loadFromConfigFile(configuration.toString()))
+            .isInstanceOf(RuntimeException.class).hasMessageContaining("Failed to load configuration");
+    }
+
+    @Test
+    public void aJsonFileThatIsNoJson_isRejected_andNothingIsWritten() throws IOException {
+        inputFile("persons.json", "id,lastName\n1,Mustermann\n");
+
+        assertThatThrownBy(() -> new ObfuscationTool(lastNameConfig("persons.json"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString()))
+            .isInstanceOf(UncheckedIOException.class).hasMessageContaining("Error reading file").hasMessageContaining("persons.json");
+        assertThat(outputDirectory).doesNotExist();
+    }
+
+    @Test
+    public void anOutputFileThatCannotBeWritten_failsTheRun() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+        inputFile("persons.csv", "id,lastName\n1,Mustermann\n");
+        Files.createDirectories(outputDirectory.resolve("persons.json"));
+        Files.createDirectories(outputDirectory.resolve("persons.csv"));
+
+        assertThatThrownBy(() -> new ObfuscationTool(lastNameConfig("persons.json"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString()))
+            .isInstanceOf(UncheckedIOException.class).hasMessageContaining("Error writing file").hasMessageContaining("persons.json");
+        assertThatThrownBy(() -> new ObfuscationTool(lastNameConfig("persons.csv"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString()))
+            .isInstanceOf(UncheckedIOException.class).hasMessageContaining("Error writing file").hasMessageContaining("persons.csv");
+    }
+
+    @Test
+    public void anOutputSubdirectoryThatCannotBeCreated_failsTheRun() throws IOException {
+        inputFile("crm/persons.json", PERSONS_JSON);
+        Files.createDirectories(outputDirectory);
+        Files.write(outputDirectory.resolve("crm"), "a file, not a directory".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> new ObfuscationTool(lastNameConfig("crm/persons.json"))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString()))
+            .isInstanceOf(UncheckedIOException.class);
     }
 
     @Test

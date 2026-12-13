@@ -83,29 +83,6 @@ public class ObfuscationContext {
             this.obfuscatedValue = obfuscatedValue;
             this.originalValue = originalValue;
         }
-
-        @Override
-        public boolean equals(Object o) {
-            if (o == null || getClass() != o.getClass()) return false;
-
-            OriginalAndObfuscatedValue that = (OriginalAndObfuscatedValue) o;
-            return Objects.equals(obfuscatedValue, that.obfuscatedValue) && Objects.equals(originalValue, that.originalValue);
-        }
-
-        @Override
-        public int hashCode() {
-            int result = Objects.hashCode(obfuscatedValue);
-            result = 31 * result + Objects.hashCode(originalValue);
-            return result;
-        }
-
-        @Override
-        public String toString() {
-            return "OriginalAndObfuscatedValue{" +
-                "obfuscatedValue=" + obfuscatedValue +
-                ", originalValue=" + originalValue +
-                '}';
-        }
     }
 
     private static class FieldNameAndValue {
@@ -126,14 +103,6 @@ public class ObfuscationContext {
         @Override
         public int hashCode() {
             return Objects.hash(fieldName, obfuscatedValue);
-        }
-
-        @Override
-        public String toString() {
-            return "FieldNameAndValue{" +
-                "fieldName='" + fieldName + '\'' +
-                ", obfuscatedValue=" + obfuscatedValue +
-                '}';
         }
     }
 
