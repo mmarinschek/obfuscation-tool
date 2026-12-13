@@ -10,6 +10,7 @@ import at.irian.obfuscation.api.ObfuscationConfig;
 import at.irian.obfuscation.api.ObfuscationConfigs;
 import at.irian.obfuscation.api.ObfuscationResult;
 import at.irian.obfuscation.api.ObfuscationType;
+import groovy.lang.Closure;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -354,6 +355,128 @@ public class CsvObfuscationToolTest {
         obfuscate(new ObfuscationConfigs("seed").withAssertTypeFits(false).addFileConfig(config));
 
         assertThat(outputText("persons.csv")).isEqualTo("id,salary\n1,1000\n");
+    }
+
+    private static final String CONTACTS = "id,contactType,value\n1,1,+43732123456789\n2,2,https://www.example.org\n";
+
+    private static Closure<Boolean> contactTypeIs(Object contactType) {
+        return new Closure<>(null) {
+            @Override
+            public Boolean call(Object... args) {
+                return contactType.equals(((Map<?, ?>) args[0]).get("contactType"));
+            }
+        };
+    }
+
+    private static ObfuscationConfigs phoneOfContactType(Object contactType) {
+        return new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("contacts.csv")
+            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs(contactType))));
+    }
+
+    @Test
+    public void aConditionOnText_selectsTheRowsThatAreReplaced() throws IOException {
+        inputFile("contacts.csv", CONTACTS);
+
+        obfuscate(phoneOfContactType("1"));
+
+        assertThat(column(output("contacts.csv"), "value")).doesNotContain("+43732123456789")
+            .contains("https://www.example.org");
+    }
+
+    @Test
+    public void aConditionThatMatchesNoRowOfTheFile_isRejected() throws IOException {
+        inputFile("contacts.csv", CONTACTS);
+
+        assertThatThrownBy(() -> obfuscate(phoneOfContactType(1)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("contacts.csv")
+            .hasMessageContaining("value")
+            .hasMessageContaining("TEL_NUMBER");
+        assertThat(outputDirectory).doesNotExist();
+    }
+
+    @Test
+    public void aConditionThatMatchesNoRow_isAccepted_whenTheMappingAllowsIt() throws IOException {
+        inputFile("contacts.csv", CONTACTS);
+
+        obfuscate(new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("contacts.csv")
+            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs("FAX")).mayMatchNoRow())));
+
+        assertThat(outputText("contacts.csv")).isEqualTo(CONTACTS);
+    }
+
+    @Test
+    public void aConditionOnAFileWithoutRows_isAccepted() throws IOException {
+        inputFile("contacts.csv", "id,contactType,value\n");
+
+        obfuscate(phoneOfContactType("1"));
+
+        assertThat(outputText("contacts.csv")).isEqualTo("id,contactType,value\n");
+    }
+
+    @Test
+    public void aFileThatIsNotInTheConfiguredCharset_isRejected_andTheMessageNamesTheCharset() throws IOException {
+        Files.write(inputDirectory.resolve("persons.csv"), "id,lastName\n1,Größinger\n".getBytes(StandardCharsets.ISO_8859_1));
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed")
+            .addFileConfig(new ObfuscationConfig("persons.csv").obfuscate("lastName", ObfuscationType.LAST_NAME));
+
+        assertThatThrownBy(() -> obfuscate(configs))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("persons.csv")
+            .hasMessageContaining("UTF-8")
+            .hasMessageContaining("withCharset");
+        assertThat(outputDirectory).doesNotExist();
+    }
+
+    @Test
+    public void aWrongCharsetFarInsideALargeFile_isRejectedWithTheSameMessage() throws IOException {
+        String rows = IntStream.range(0, 5000).mapToObj(i -> i + ",Mustermann").collect(Collectors.joining("\n"));
+        Files.write(inputDirectory.resolve("persons.csv"),
+            ("id,lastName\n" + rows + "\n5000,Größinger\n").getBytes(StandardCharsets.ISO_8859_1));
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed")
+            .addFileConfig(new ObfuscationConfig("persons.csv").obfuscate("lastName", ObfuscationType.LAST_NAME));
+
+        assertThatThrownBy(() -> obfuscate(configs))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("UTF-8")
+            .hasMessageContaining("withCharset");
+    }
+
+    @Test
+    public void aCellWithOnlySpaces_isAValueAndIsReplaced() throws IOException {
+        inputFile("persons.csv", "id,lastName\n1,Mustermann\n2,   \n");
+
+        obfuscate(new ObfuscationConfigs("seed")
+            .addFileConfig(new ObfuscationConfig("persons.csv").obfuscate("lastName", ObfuscationType.LAST_NAME)));
+
+        assertThat(output("persons.csv").getFieldValueOfRow(1, "lastName")).asString().isNotBlank();
+    }
+
+    @Test
+    public void theEmailOfARow_usesTheReplacedNamesOfThatRow() throws IOException {
+        inputFile("persons.csv", PERSONS);
+
+        obfuscate(new ObfuscationConfigs("seed").addFileConfig(personsConfig("persons.csv").withIdFieldName("id")));
+
+        FileContent obfuscated = output("persons.csv");
+        for (int row = 0; row < 3; row++) {
+            String firstName = obfuscated.getFieldValueOfRow(row, "firstName").toString().toLowerCase();
+            String lastName = obfuscated.getFieldValueOfRow(row, "lastName").toString().toLowerCase();
+            assertThat(obfuscated.getFieldValueOfRow(row, "email")).asString().startsWith(firstName + "." + lastName + "@");
+        }
+    }
+
+    @Test
+    public void theSameEmailInTwoRows_isRejected_twoRowsWithoutEmailAreAccepted() throws IOException {
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed")
+            .addFileConfig(new ObfuscationConfig("persons.csv").obfuscate("email", ObfuscationType.EMAIL));
+
+        inputFile("persons.csv", "id,email\n1,max@example.com\n2,max@example.com\n");
+        assertThatThrownBy(() -> obfuscate(configs)).isInstanceOf(IllegalStateException.class);
+
+        inputFile("persons.csv", "id,email\n1,\n2,\n3,max@example.com\n");
+        obfuscate(configs);
+        assertThat(column(output("persons.csv"), "email")).startsWith(null, null).doesNotContain("max@example.com");
     }
 
     @Test

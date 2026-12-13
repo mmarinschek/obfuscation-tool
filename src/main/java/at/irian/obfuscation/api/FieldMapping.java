@@ -16,6 +16,7 @@ public class FieldMapping {
     private final Map<ObfuParam, Object> params;
     private Closure<Boolean> applyIf;
     private boolean checkUniqueness;
+    private boolean mayMatchNoRow;
     private String contentGroup;
     private List<Country> countries = List.of();
 
@@ -50,6 +51,15 @@ public class FieldMapping {
 
     public boolean hasExplicitFilter() {
         return applyIf != null;
+    }
+
+    public FieldMapping mayMatchNoRow() {
+        this.mayMatchNoRow = true;
+        return this;
+    }
+
+    public boolean isMayMatchNoRow() {
+        return mayMatchNoRow;
     }
 
     public FieldMapping contentGroup(String contentGroup) {

@@ -14,7 +14,9 @@ The same input value and seed always produce the same output value, in every fil
 - Limits each replacement to the longest original value of that field, so the result still fits the column
   width of the system it is imported into. `USERNAME` and `REGEX_REPLACE` are exceptions, see Obfuscation types.
 - Applies a mapping only to rows that match a condition (`setApplyIf`), for example when one `value` column
-  contains phone numbers in some rows and emails in others.
+  contains phone numbers in some rows and emails in others. Fails when a condition matches no row of a file
+  that has rows, because the original values would then stay in the output. `mayMatchNoRow()` on the field
+  mapping allows a condition without a matching row.
 - Lets preprocessors collect values from one file and use them as replacements in another file
   (`register` / `getRegisteredValue`).
 - Fails when two rows of a file get the same replacement in a field that is marked as unique (default for
@@ -32,7 +34,9 @@ The same input value and seed always produce the same output value, in every fil
   number can get another notation (`1.10` becomes `1.1`).
 - The configuration is a Groovy script and runs as code. Only use configurations from a source you trust.
 - An error message can contain the original value that caused the error, for example an email without `@`.
-- The output directory must not be the input directory.
+- The output directory must not be the input directory. A file name that points outside the input or output
+  directory (`../persons.csv`) is rejected before a file is read.
+- A row that matches none of the conditions of a field keeps the original value of that field.
 - Only top-level fields of each JSON object are handled. Nested objects are copied unchanged.
 - A CSV file is written in a normal form, see CSV files. The values are the same, the quoting can differ from
   the input.
@@ -117,8 +121,13 @@ Rules for CSV files:
 - The first line is the header. Column names must be unique and not empty.
 - Every value is text. A zip code `04020` keeps its leading zero, and a replacement is text as well.
   A `FIXED` replacement must therefore be text, unless `withAssertTypeFits(false)` is set.
+- A condition (`setApplyIf`) must compare with text: `data.contactType == '1'`, not `data.contactType == 1`.
+  A comparison with a number matches no row, and the obfuscation fails.
 - An empty cell has no value. It is not replaced and is written as an empty cell, with or without quotes in
-  the input.
+  the input. A cell that contains only spaces is a value and is replaced.
+- The obfuscation fails if a file is not valid in the configured charset. This is only detected for charsets
+  that have invalid byte sequences, such as UTF-8. A UTF-8 file that is read as ISO-8859-1 is not detected,
+  and its special characters are written damaged.
 - The obfuscation fails if a configured field is not a column of the file. A wrong field name would
   otherwise leave the original values in the output.
 - The obfuscation fails if a row has more or fewer values than the header has columns. The message names

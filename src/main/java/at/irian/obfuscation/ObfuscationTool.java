@@ -34,6 +34,10 @@ public class ObfuscationTool {
     public ObfuscationResult obfuscateFiles(String inputDirectory, String outputDirectory) {
         Collection<String> configuredFiles = obfuscationConfigs.getAllConfiguredFiles();
         assertOutputIsNotTheInput(Paths.get(inputDirectory), Paths.get(outputDirectory));
+        for (String fileName : configuredFiles) {
+            fileInside(inputDirectory, fileName);
+            fileInside(outputDirectory, fileName);
+        }
 
         Map<String, FileContent> fileContentMap = new LinkedHashMap<>();
 
@@ -41,7 +45,7 @@ public class ObfuscationTool {
 
         //first, read in all fileContents
         for (String fileName : configuredFiles) {
-            FileContent fileContent = formatOf(fileName).read(Paths.get(inputDirectory, fileName)).named(fileName);
+            FileContent fileContent = formatOf(fileName).read(fileInside(inputDirectory, fileName)).named(fileName);
             fileContentMap.put(fileName, fileContent);
         }
 
@@ -140,16 +144,20 @@ public class ObfuscationTool {
         }
     }
 
+    private static Path fileInside(String directory, String fileName) {
+        Path normalizedDirectory = Paths.get(directory).toAbsolutePath().normalize();
+        Path file = normalizedDirectory.resolve(fileName).normalize();
+        if (!file.startsWith(normalizedDirectory)) {
+            throw new IllegalArgumentException("the file " + fileName + " is not inside the directory " + directory);
+        }
+        return file;
+    }
+
     /**
      * Writes the content to its file name below the output directory, including subdirectories of the name.
      */
     public void writeFileContent(FileContent fileContent, String outputDir) {
-        Path outputDirectory = Paths.get(outputDir).toAbsolutePath().normalize();
-        Path outputFile = outputDirectory.resolve(fileContent.getFileName()).normalize();
-        if (!outputFile.startsWith(outputDirectory)) {
-            throw new IllegalArgumentException("the file " + fileContent.getFileName()
-                + " is not inside the output directory " + outputDir);
-        }
+        Path outputFile = fileInside(outputDir, fileContent.getFileName());
         try {
             Files.createDirectories(outputFile.getParent());
             formatOf(fileContent.getFileName()).write(fileContent, outputFile);

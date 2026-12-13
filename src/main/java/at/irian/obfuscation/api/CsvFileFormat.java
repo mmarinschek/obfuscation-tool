@@ -11,6 +11,7 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -45,8 +46,16 @@ public class CsvFileFormat implements FileFormat {
                 return new FileContent(file.toString(), fieldNames, readRows(parser, fieldNames));
             }
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("Error reading file: " + file + ": " + e.getMessage(), e);
+            throw new IllegalArgumentException("Error reading file: " + file + ": " + reasonOf(e), e);
         }
+    }
+
+    private String reasonOf(Exception e) {
+        if (e instanceof CharacterCodingException || e.getCause() instanceof CharacterCodingException) {
+            return "the file is not encoded in " + settings.getCharset().name()
+                + ", set the charset of the file with CsvSettings.withCharset";
+        }
+        return e.getMessage();
     }
 
     private static List<Map<String, Object>> readRows(CSVParser parser, List<String> fieldNames) {

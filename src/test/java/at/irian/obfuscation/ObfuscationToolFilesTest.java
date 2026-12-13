@@ -94,6 +94,21 @@ public class ObfuscationToolFilesTest {
     }
 
     @Test
+    public void aFileNameThatPointsOutsideTheDirectories_isRejected_beforeAnythingIsWritten() throws IOException {
+        inputFile("persons.json", PERSONS_JSON);
+        inputFile("../outside.csv", "id,lastName\n1,Mustermann\n");
+        ObfuscationTool tool = new ObfuscationTool(lastNameConfig("persons.json", "../outside.csv"));
+
+        assertThatThrownBy(() -> tool.obfuscateFiles(inputDirectory.toString(), outputDirectory.toString()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("../outside.csv");
+
+        assertThat(outputDirectory).doesNotExist();
+        assertThat(new String(Files.readAllBytes(directory.resolve("outside.csv")), StandardCharsets.UTF_8))
+            .isEqualTo("id,lastName\n1,Mustermann\n");
+    }
+
+    @Test
     public void aMissingOrEmptySeed_isRejectedWhenTheConfigurationIsCreated() {
         assertThatThrownBy(() -> new ObfuscationConfigs(null))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("seed");

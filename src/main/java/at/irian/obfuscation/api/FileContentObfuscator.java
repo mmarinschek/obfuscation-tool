@@ -43,10 +43,27 @@ public class FileContentObfuscator {
             .collect(Collectors.joining("\u001F"));
     }
 
+    /**
+     * A condition that matches no row leaves the original values of its field in the output. The usual cause
+     * is a mistake in the condition, for example a comparison with a number in a CSV file, where every value
+     * is text.
+     */
+    private static void assertEveryConditionMatchedARow(List<FieldMapping> fieldMappings, Set<FieldMapping> appliedMappings,
+                                                        String fileName) {
+        for (FieldMapping mapping : fieldMappings) {
+            if (mapping.hasExplicitFilter() && !mapping.isMayMatchNoRow() && !appliedMappings.contains(mapping)) {
+                throw new IllegalStateException("The condition of " + mapping + " matched no row of file " + fileName
+                    + ", so no value of this field was replaced by it. Correct the condition (every value of a CSV file"
+                    + " is text), or call mayMatchNoRow() on the field mapping if the file can have no such row.");
+            }
+        }
+    }
+
     public FileContent obfuscate(ObfuscationConfig config, ObfuscationContext context, FileContent fileContent) {
         List<Map<String, Object>> dataList = fileContent.getContent();
         List<FieldMapping> fieldMappings = config.getFieldMappings();
 
+        Set<FieldMapping> appliedMappings = Collections.newSetFromMap(new IdentityHashMap<>());
         List<Map<String, Object>> newDataList = new ArrayList<>();
         for (Map<String, Object> data : dataList) {
             Map<String, Object> obfuscatedData = new HashMap<>();
@@ -61,6 +78,7 @@ public class FileContentObfuscator {
                 boolean shouldBeApplied = mapping.shouldBeApplied() && mapping.getApplyIf().call(data);
 
                 if(shouldBeApplied) {
+                    appliedMappings.add(mapping);
                     context.registerCurrentFieldMapping(mapping);
                     context.registerCurrentData(data);
                     Object obfuscatedValue = fieldValue==null?null:mapping.getObfuscationType().obfuscate(context, fieldValue);
@@ -90,6 +108,10 @@ public class FileContentObfuscator {
                 newData.put(fieldName, obfuscatedValue);
             }
             newDataList.add(newData);
+        }
+
+        if (!dataList.isEmpty()) {
+            assertEveryConditionMatchedARow(fieldMappings, appliedMappings, fileContent.getFileName());
         }
 
         return new FileContent(fileContent.getFileName(), fileContent.getFieldNames(), newDataList);
