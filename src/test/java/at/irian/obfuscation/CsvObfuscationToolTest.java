@@ -370,7 +370,8 @@ public class CsvObfuscationToolTest {
 
     private static ObfuscationConfigs phoneOfContactType(Object contactType) {
         return new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("contacts.csv")
-            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs(contactType))));
+            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs(contactType)))
+            .obfuscate(new FieldMapping("value", ObfuscationType.NONE).setApplyIf(contactTypeIs("2"))));
     }
 
     @Test
@@ -381,6 +382,41 @@ public class CsvObfuscationToolTest {
 
         assertThat(column(output("contacts.csv"), "value")).doesNotContain("+43732123456789")
             .contains("https://www.example.org");
+    }
+
+    @Test
+    public void aRowWithAValueThatMatchesNoConditionOfItsField_isRejected_withoutTheValueInTheMessage() throws IOException {
+        inputFile("contacts.csv", CONTACTS + "3,3,+43316987654321\n");
+
+        assertThatThrownBy(() -> obfuscate(phoneOfContactType("1")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("contacts.csv")
+            .hasMessageContaining("row 3")
+            .hasMessageContaining("value")
+            .hasMessageContaining("NONE")
+            .satisfies(e -> assertThat(e.getMessage()).doesNotContain("+43316987654321"));
+        assertThat(outputDirectory).doesNotExist();
+    }
+
+    @Test
+    public void aRowWithoutAValue_needsNoMatchingCondition() throws IOException {
+        inputFile("contacts.csv", CONTACTS + "3,3,\n");
+
+        obfuscate(phoneOfContactType("1"));
+
+        assertThat(output("contacts.csv").getFieldValueOfRow(2, "value")).isNull();
+    }
+
+    @Test
+    public void aFieldWithAMappingWithoutCondition_needsNoFurtherMatch() throws IOException {
+        inputFile("contacts.csv", CONTACTS);
+
+        obfuscate(new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("contacts.csv")
+            .obfuscate(new FieldMapping("value", ObfuscationType.FIXED).withParam(ObfuParam.fixedReplacement, "removed"))
+            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs("1")))));
+
+        assertThat(output("contacts.csv").getFieldValueOfRow(0, "value")).asString().startsWith("+");
+        assertThat(output("contacts.csv").getFieldValueOfRow(1, "value")).isEqualTo("removed");
     }
 
     @Test
@@ -400,7 +436,9 @@ public class CsvObfuscationToolTest {
         inputFile("contacts.csv", CONTACTS);
 
         obfuscate(new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("contacts.csv")
-            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs("FAX")).mayMatchNoRow())));
+            .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER).setApplyIf(contactTypeIs("FAX")).mayMatchNoRow())
+            .obfuscate(new FieldMapping("value", ObfuscationType.NONE).setApplyIf(contactTypeIs("1")))
+            .obfuscate(new FieldMapping("value", ObfuscationType.NONE).setApplyIf(contactTypeIs("2")))));
 
         assertThat(outputText("contacts.csv")).isEqualTo(CONTACTS);
     }

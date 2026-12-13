@@ -59,14 +59,30 @@ public class FileContentObfuscator {
         }
     }
 
+    /**
+     * A field with conditions must have a matching mapping for every row that has a value. Otherwise a row
+     * that nobody thought of would keep its original value. Rows that are to keep their value need a mapping
+     * of type NONE. The message does not contain the value.
+     */
+    private static Optional<String> fieldWithoutMatchingCondition(List<FieldMapping> fieldMappings,
+                                                                  Set<String> fieldsWithAppliedMapping, Map<String, Object> row) {
+        return fieldMappings.stream()
+            .filter(FieldMapping::hasExplicitFilter)
+            .map(FieldMapping::getField)
+            .filter(field -> row.get(field) != null && !fieldsWithAppliedMapping.contains(field))
+            .findFirst();
+    }
+
     public FileContent obfuscate(ObfuscationConfig config, ObfuscationContext context, FileContent fileContent) {
         List<Map<String, Object>> dataList = fileContent.getContent();
         List<FieldMapping> fieldMappings = config.getFieldMappings();
 
         Set<FieldMapping> appliedMappings = Collections.newSetFromMap(new IdentityHashMap<>());
+        String firstRowWithoutMatchingCondition = null;
         List<Map<String, Object>> newDataList = new ArrayList<>();
         for (Map<String, Object> data : dataList) {
             Map<String, Object> obfuscatedData = new HashMap<>();
+            Set<String> fieldsWithAppliedMapping = new HashSet<>();
             context.registerCurrentCountryKey(countryKeyOfRow(config, data));
 
             //make sure field mappings are applied in the sequence they are configured
@@ -79,6 +95,7 @@ public class FileContentObfuscator {
 
                 if(shouldBeApplied) {
                     appliedMappings.add(mapping);
+                    fieldsWithAppliedMapping.add(fieldName);
                     context.registerCurrentFieldMapping(mapping);
                     context.registerCurrentData(data);
                     Object obfuscatedValue = fieldValue==null?null:mapping.getObfuscationType().obfuscate(context, fieldValue);
@@ -94,6 +111,15 @@ public class FileContentObfuscator {
                         obfuscatedData.put(fieldName, fieldValue);
                     }
                 }
+            }
+
+            if (firstRowWithoutMatchingCondition == null) {
+                int rowNumber = newDataList.size() + 1;
+                firstRowWithoutMatchingCondition = fieldWithoutMatchingCondition(fieldMappings, fieldsWithAppliedMapping, data)
+                    .map(field -> "No condition of field " + field + " matched row " + rowNumber + " of file "
+                        + fileContent.getFileName() + ", so the original value would stay in the output. Add a field"
+                        + " mapping for these rows, of type NONE if they are to keep their value.")
+                    .orElse(null);
             }
 
             //now make sure we write the result file in the sequence of the input file
@@ -112,6 +138,9 @@ public class FileContentObfuscator {
 
         if (!dataList.isEmpty()) {
             assertEveryConditionMatchedARow(fieldMappings, appliedMappings, fileContent.getFileName());
+        }
+        if (firstRowWithoutMatchingCondition != null) {
+            throw new IllegalStateException(firstRowWithoutMatchingCondition);
         }
 
         return new FileContent(fileContent.getFileName(), fileContent.getFieldNames(), newDataList);

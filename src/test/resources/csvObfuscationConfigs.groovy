@@ -25,6 +25,8 @@ def config = new ObfuscationConfigs("csvSeed")
                                       .setApplyIf({ data -> data.contactType in ['TEL', 'FAX'] }))
                        .obfuscate(new FieldMapping("value", ObfuscationType.EMAIL)
                                       .setApplyIf({ data -> data.contactType == 'EMAIL' }))
+                       .obfuscate(new FieldMapping("value", ObfuscationType.NONE)
+                                      .setApplyIf({ data -> data.contactType == 'WEB' }))
     )
 
 config

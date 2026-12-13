@@ -14,9 +14,8 @@ The same input value and seed always produce the same output value, in every fil
 - Limits each replacement to the longest original value of that field, so the result still fits the column
   width of the system it is imported into. `USERNAME` and `REGEX_REPLACE` are exceptions, see Obfuscation types.
 - Applies a mapping only to rows that match a condition (`setApplyIf`), for example when one `value` column
-  contains phone numbers in some rows and emails in others. Fails when a condition matches no row of a file
-  that has rows, because the original values would then stay in the output. `mayMatchNoRow()` on the field
-  mapping allows a condition without a matching row.
+  contains phone numbers in some rows and emails in others. The conditions of a field must cover every row
+  that has a value in it, see Conditions.
 - Lets preprocessors collect values from one file and use them as replacements in another file
   (`register` / `getRegisteredValue`).
 - Fails when two rows of a file get the same replacement in a field that is marked as unique (default for
@@ -36,7 +35,6 @@ The same input value and seed always produce the same output value, in every fil
 - An error message can contain the original value that caused the error, for example an email without `@`.
 - The output directory must not be the input directory. A file name that points outside the input or output
   directory (`../persons.csv`) is rejected before a file is read.
-- A row that matches none of the conditions of a field keeps the original value of that field.
 - Only top-level fields of each JSON object are handled. Nested objects are copied unchanged.
 - A CSV file is written in a normal form, see CSV files. The values are the same, the quoting can differ from
   the input.
@@ -93,6 +91,34 @@ copied unchanged.
 
 A complete example with preprocessors and conditional replacements is in
 `src/test/resources/testObfuscationConfigs.groovy`.
+
+## Conditions
+
+A field mapping with `setApplyIf` is applied only to the rows for which the closure returns `true`. Two checks
+prevent that an original value stays in the output because of a condition:
+
+- Every row that has a value in the field must match one of the mappings of that field. The obfuscation fails
+  for a row that matches none and names the file, the row and the field, not the value. Rows that are to keep
+  their value need a mapping of type `NONE`:
+
+  ```groovy
+  new ObfuscationConfig("contacts.json")
+      .obfuscate(new FieldMapping("value", ObfuscationType.TEL_NUMBER)
+          .setApplyIf({ data -> data.contactType in ['TEL', 'FAX'] }))
+      .obfuscate(new FieldMapping("value", ObfuscationType.EMAIL)
+          .setApplyIf({ data -> data.contactType == 'EMAIL' }))
+      .obfuscate(new FieldMapping("value", ObfuscationType.NONE)
+          .setApplyIf({ data -> data.contactType == 'WEB' }))
+  ```
+
+  A new contact type in the data, for example `MOBILE`, fails the obfuscation until the configuration says
+  what to do with it.
+- Every condition must match at least one row of a file that has rows. A condition that matches nothing is
+  usually a mistake, for example a comparison with a number in a CSV file. `mayMatchNoRow()` on the field
+  mapping allows it, for a file that can be without such rows.
+
+Rows without a value in the field are not checked. A field that also has a mapping without a condition is
+covered for every row.
 
 ## CSV files
 

@@ -166,6 +166,15 @@ public class MultiFileObfuscatorTest {
         assertThat(lastName).isEqualTo("Testy");
     }
 
+    private static Closure<Boolean> fieldIs(String field, String value) {
+        return new Closure<>(null) {
+            @Override
+            public Boolean call(Object... args) {
+                return value.equals(((Map<?, ?>) args[0]).get(field));
+            }
+        };
+    }
+
     @Test
     public void testObfuscateTelephoneNumber_consistentAcrossFilesWithContentGroup() {
         String phoneNumber = "+43650123";
@@ -187,20 +196,13 @@ public class MultiFileObfuscatorTest {
             Map.of("id", "2", "relationType", "telephone", "parameter1", phoneNumber)
         ));
 
-        Closure<Boolean> telephoneFilter = new Closure<>(null) {
-            @Override
-            public Boolean call(Object... args) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> data = (Map<String, Object>) args[0];
-                return "telephone".equals(data.get("relationType"));
-            }
-        };
-
         ObfuscationConfig serviceConfig = new ObfuscationConfig("serviceRelations.json", List.of(
             new FieldMapping("parameter1", ObfuscationType.TEL_NUMBER)
                 .checkUniqueness(false)
-                .setApplyIf(telephoneFilter)
-                .contentGroup("phones")
+                .setApplyIf(fieldIs("relationType", "telephone"))
+                .contentGroup("phones"),
+            new FieldMapping("parameter1", ObfuscationType.NONE)
+                .setApplyIf(fieldIs("relationType", "email"))
         )).withIdFieldName("id");
 
         Map<String, FileContent> results = obfuscator.obfuscateAll(List.of(
@@ -328,20 +330,13 @@ public class MultiFileObfuscatorTest {
             Map.of("id", "2", "type", "phone", "value", shortPhone)
         ));
 
-        Closure<Boolean> phoneFilter = new Closure<>(null) {
-            @Override
-            public Boolean call(Object... args) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> data = (Map<String, Object>) args[0];
-                return "phone".equals(data.get("type"));
-            }
-        };
-
         ObfuscationConfig config = new ObfuscationConfig("relations.json", List.of(
             new FieldMapping("value", ObfuscationType.TEL_NUMBER)
                 .checkUniqueness(false)
-                .setApplyIf(phoneFilter)
-                .contentGroup("phoneNumbers")
+                .setApplyIf(fieldIs("type", "phone"))
+                .contentGroup("phoneNumbers"),
+            new FieldMapping("value", ObfuscationType.NONE)
+                .setApplyIf(fieldIs("type", "email"))
         )).withIdFieldName("id");
 
         FileContent result = obfuscateSingleFile(config, fileContent);
