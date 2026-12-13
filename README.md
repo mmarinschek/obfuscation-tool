@@ -48,37 +48,23 @@ The same input value and seed always produce the same output value, in every fil
 
 ## Installation
 
-The library is built from the release tags by [JitPack](https://jitpack.io/#mmarinschek/obfuscation-tool).
-Add the repository and the dependency to the `pom.xml`:
+The library is on Maven Central.
 
 ```xml
-<repositories>
-    <repository>
-        <id>jitpack.io</id>
-        <url>https://jitpack.io</url>
-    </repository>
-</repositories>
-
 <dependency>
-    <groupId>com.github.mmarinschek</groupId>
+    <groupId>io.github.mmarinschek</groupId>
     <artifactId>obfuscation-tool</artifactId>
-    <version>v0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
 Gradle:
 
 ```groovy
-repositories {
-    maven { url 'https://jitpack.io' }
-}
-
-dependencies {
-    implementation 'com.github.mmarinschek:obfuscation-tool:v0.1.0'
-}
+implementation 'io.github.mmarinschek:obfuscation-tool:0.2.0'
 ```
 
-Requires Java 11 or later.
+Requires Java 11 or later. The Java package is `io.github.mmarinschek.obfuscation`.
 
 ## Build
 
@@ -93,7 +79,7 @@ Requires Java 11 or later and Maven. The build runs on GitHub for Java 11, 17 an
 The configuration is a Groovy script that returns an `ObfuscationConfigs` object:
 
 ```groovy
-import at.irian.obfuscation.api.*
+import io.github.mmarinschek.obfuscation.api.*
 
 def config = new ObfuscationConfigs(System.getenv("OBFUSCATION_SEED"))
     .addFileConfig(new ObfuscationConfig("persons.json")

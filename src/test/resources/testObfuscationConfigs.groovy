@@ -1,8 +1,8 @@
-import at.irian.obfuscation.api.FieldMapping
-import at.irian.obfuscation.api.ObfuParam
-import at.irian.obfuscation.api.ObfuscationConfigs
-import at.irian.obfuscation.api.ObfuscationConfig
-import at.irian.obfuscation.api.ObfuscationType
+import io.github.mmarinschek.obfuscation.api.FieldMapping
+import io.github.mmarinschek.obfuscation.api.ObfuParam
+import io.github.mmarinschek.obfuscation.api.ObfuscationConfigs
+import io.github.mmarinschek.obfuscation.api.ObfuscationConfig
+import io.github.mmarinschek.obfuscation.api.ObfuscationType
 
 def config = new ObfuscationConfigs("myFunnySeed")
     .addFileConfig(new ObfuscationConfig("inputFile1.json")
