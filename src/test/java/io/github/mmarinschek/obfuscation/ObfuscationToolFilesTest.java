@@ -109,6 +109,41 @@ public class ObfuscationToolFilesTest {
     }
 
     @Test
+    public void numbersOfFieldsThatAreNotConfigured_areWrittenWithTheDigitsOfTheInput() throws IOException {
+        inputFile("prices.json", "[{\"lastName\": \"Mustermann\", \"price\": 1.10, \"rate\": 0.1000, \"amount\": 100.00,"
+            + " \"precise\": 1234567890.12345678901234567890, \"big\": 12345678901234567890, \"small\": 1e-7,"
+            + " \"count\": 5, \"negative\": -0.50}]");
+
+        new ObfuscationTool(lastNameConfig("prices.json")).obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        String output = new String(Files.readAllBytes(outputDirectory.resolve("prices.json")), StandardCharsets.UTF_8);
+        assertThat(output).contains(
+            "\"price\" : 1.10,",
+            "\"rate\" : 0.1000,",
+            "\"amount\" : 100.00,",
+            "\"precise\" : 1234567890.12345678901234567890,",
+            "\"big\" : 12345678901234567890,",
+            "\"small\" : 1E-7,",
+            "\"count\" : 5,",
+            "\"negative\" : -0.50");
+        assertThat(output).doesNotContain("Mustermann");
+    }
+
+    @Test
+    public void aDecimalStreetNumberAndZipCode_areReplacedByDecimals() throws IOException {
+        inputFile("addresses.json", "[{\"streetNo\": 12.0, \"zip\": 4020.0}]");
+
+        new ObfuscationTool(new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("addresses.json")
+            .obfuscate("streetNo", ObfuscationType.STREET_NO)
+            .obfuscate("zip", ObfuscationType.ZIP_CODE)))
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        FileContent obfuscated = ObfuscationTool.readFileContent(outputDirectory.resolve("addresses.json").toString());
+        assertThat(obfuscated.getFieldValueOfRow(0, "streetNo")).isInstanceOf(Number.class);
+        assertThat(obfuscated.getFieldValueOfRow(0, "zip")).isInstanceOf(Number.class);
+    }
+
+    @Test
     public void aMissingOrEmptySeed_isRejectedWhenTheConfigurationIsCreated() {
         assertThatThrownBy(() -> new ObfuscationConfigs(null))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("seed");

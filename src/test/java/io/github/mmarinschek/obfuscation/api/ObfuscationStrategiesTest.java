@@ -4,6 +4,7 @@ import groovy.lang.Closure;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -409,13 +410,15 @@ public class ObfuscationStrategiesTest {
         assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12)).isInstanceOf(Integer.class);
         assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12L)).isInstanceOf(Long.class);
         assertThat(ObfuscationStrategies.obfuscateStreetNo(context, 12.0)).isInstanceOf(Double.class);
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, new BigDecimal("12.0"))).isInstanceOf(BigDecimal.class);
+        assertThat(ObfuscationStrategies.obfuscateStreetNo(context, new BigInteger("12"))).isInstanceOf(BigInteger.class);
         assertThat((Integer) ObfuscationStrategies.obfuscateStreetNo(context, 12)).isBetween(0, 999);
     }
 
     @Test
     public void streetNo_ofAnUnsupportedType_isRejected() {
-        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateStreetNo(ObfuscationContext.empty(), new BigDecimal("12")))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("BigDecimal");
+        assertThatThrownBy(() -> ObfuscationStrategies.obfuscateStreetNo(ObfuscationContext.empty(), true))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Boolean");
     }
 
     @Test

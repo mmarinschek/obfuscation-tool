@@ -31,8 +31,10 @@ The same input value and seed always produce the same output value, in every fil
 
 - This is pseudonymization, not anonymization. Whoever has the seed can test whether a known value maps to a
   given replacement. Treat the seed like the original data.
-- Fields that are not configured keep their values. A JSON file is written with new formatting, and a decimal
-  number can get another notation (`1.10` becomes `1.1`).
+- Fields that are not configured keep their values. A JSON file is written with new formatting (line breaks,
+  indentation). Numbers keep all their digits: `1.10` stays `1.10`. Only an exponent is written in upper case
+  (`1e-7` becomes `1E-7`). A decimal number of a JSON file is a `BigDecimal` in a condition, a preprocessor or
+  a `FIXED` closure.
 - The configuration is a Groovy script and runs as code. Only use configurations from a source you trust.
 - An error message can contain the original value that caused the error, for example an email without `@`.
 - The output directory must not be the input directory. A file name that points outside the input or output

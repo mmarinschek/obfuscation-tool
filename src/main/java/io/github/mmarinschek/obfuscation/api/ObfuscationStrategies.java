@@ -4,6 +4,7 @@ import groovy.lang.Closure;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -289,6 +290,12 @@ public class ObfuscationStrategies {
         }
         else if (typeTemplate instanceof Double) {
             return Double.parseDouble(value);
+        }
+        else if (typeTemplate instanceof BigDecimal) {
+            return new BigDecimal(value);
+        }
+        else if (typeTemplate instanceof BigInteger) {
+            return new BigInteger(value);
         }
         else {
             throw new IllegalStateException("Unsupported type: " + typeTemplate.getClass().getName());
