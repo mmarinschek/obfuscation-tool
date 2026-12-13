@@ -238,8 +238,44 @@ that uses `countryFrom` with a field of the same content. Rows without a value i
 | `ZIP_CODE` | Zip code in the format of the country, for example `1234`, `12-345` or `1234 AB`. A numeric original stays numeric |
 | `TEL_NUMBER` | `+`, the calling code of the country and digits, at most 15 digits |
 | `REGEX_REPLACE` | Hash of the part that matches a regular expression. The value itself must have the form `regex::value`, so the type is of little use in a configuration. A value without a match stays unchanged |
+| `NUMBER` | Another number with the digit count, decimals and sign of the original, or a number in the bracket of the original, see Numbers and patterns |
+| `PATTERN` | Text in a configured format, for example `KD-######`, see Numbers and patterns |
 | `FIXED` | Constant or the result of a closure |
 | `NONE` | Value unchanged |
+
+## Numbers and patterns
+
+`NUMBER` replaces an amount, a quantity or another number:
+
+```groovy
+new ObfuscationConfig("staff.json")
+    .obfuscate(new FieldMapping("bonus", ObfuscationType.NUMBER))
+    .obfuscate(new FieldMapping("salary", ObfuscationType.NUMBER).within(0, 30000, 60000, 100000))
+```
+
+- Without `within`, the replacement has the digit count of the original: `1200` becomes another number with
+  four digits. The rough size of the original stays visible.
+- `within` takes bounds in ascending order. Two bounds are one range, more bounds are several brackets. The
+  replacement lies in the bracket of the original: a salary of `43500` becomes a value from `30000` to `59999`.
+  Counts per bracket stay the same, and the bracket of the original stays visible.
+- A lower bound belongs to its bracket and an upper bound to the next one. The highest bound belongs to the
+  last bracket.
+- The obfuscation fails for a value below the lowest or above the highest bound, and for a value that is not
+  a number. The message names the field, not the value.
+- The decimals are kept: `43500.50` gets a replacement with two decimals. In a JSON file a number stays a
+  number, in a CSV file the replacement is written as digits.
+
+`PATTERN` replaces a code:
+
+```groovy
+.obfuscate(new FieldMapping("customerNo", ObfuscationType.PATTERN).withPattern("KD-######"))
+```
+
+- `#` becomes a digit and `?` an upper case letter. Every other character is written as it is.
+- The replacement is not limited to the length of the original values.
+- For a field that contains numbers in a JSON file, the pattern must consist of `#` only.
+
+Both types give the same replacement for the same original and seed, in every file.
 
 ## License
 

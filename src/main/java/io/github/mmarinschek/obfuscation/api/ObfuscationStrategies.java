@@ -6,6 +6,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -213,8 +214,110 @@ public class ObfuscationStrategies {
     static final String LOWERCASE_CHARS = "abcdefghijklmnopqrstuvwxyz";
     static final String FULL_CHARSET = "0123456789"+LOWERCASE_CHARS;
     private static final int MAX_DIGITS_OF_PHONE_NUMBER = 15;
-    private static final char DIGIT_PLACEHOLDER = '#';
-    private static final char LETTER_PLACEHOLDER = '?';
+    private static final char DIGIT_PLACEHOLDER = FieldMapping.DIGIT_PLACEHOLDER;
+    private static final char LETTER_PLACEHOLDER = FieldMapping.LETTER_PLACEHOLDER;
+
+    public static Object obfuscateByPattern(ObfuscationContext context, Object value) {
+        String field = context.getCurrentFieldMapping().getField();
+        String pattern = context.getCurrentFieldMapping().findPattern().orElseThrow(() -> new IllegalStateException(
+            "field " + field + " has the type PATTERN and needs a pattern, set it with withPattern"));
+        String replacement = fillPattern(context, value.toString(), pattern);
+
+        if (value instanceof String) {
+            return replacement;
+        }
+        if (!replacement.chars().allMatch(Character::isDigit)) {
+            throw new IllegalStateException("field " + field + " contains a number, so its pattern must consist of "
+                + DIGIT_PLACEHOLDER + " only: '" + pattern + "'");
+        }
+        return adaptToType(replacement, value);
+    }
+
+    /**
+     * Without bounds the replacement has the digit count of the original. With bounds it lies in the bracket
+     * of the original. The decimals and the kind of the original (text, whole number, decimal) are kept.
+     * Messages do not contain the original value.
+     */
+    public static Object obfuscateNumber(ObfuscationContext context, Object value) {
+        FieldMapping mapping = context.getCurrentFieldMapping();
+        BigDecimal original = toDecimal(value, mapping.getField());
+        int scale = Math.max(original.scale(), 0);
+        BigInteger hash = computeHmacHash("number:" + original.toPlainString(), context.getHashSeed());
+
+        BigInteger unscaledReplacement = mapping.getBounds().isEmpty()
+            ? withTheDigitCountOf(original.setScale(scale).unscaledValue(), hash)
+            : withinTheBracketOf(original, scale, mapping, hash);
+
+        return numberOfTheKindOf(value, new BigDecimal(unscaledReplacement, scale));
+    }
+
+    private static BigDecimal toDecimal(Object value, String field) {
+        if (value instanceof BigDecimal) {
+            return (BigDecimal) value;
+        }
+        if (value instanceof Number || value instanceof String) {
+            try {
+                return new BigDecimal(value.toString());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("field " + field + " has the type NUMBER, but contains a value that is"
+                    + " not a number");
+            }
+        }
+        throw new IllegalArgumentException("field " + field + " has the type NUMBER, but contains a value of the type "
+            + value.getClass().getSimpleName());
+    }
+
+    private static BigInteger withTheDigitCountOf(BigInteger unscaledOriginal, BigInteger hash) {
+        int digitCount = unscaledOriginal.abs().toString().length();
+        BigInteger nine = BigInteger.valueOf(9);
+        StringBuilder digits = new StringBuilder().append(hash.mod(nine).intValue() + 1);
+        BigInteger remainder = hash.divide(nine);
+        for (int i = 1; i < digitCount; i++) {
+            digits.append(remainder.mod(BigInteger.TEN).intValue());
+            remainder = remainder.divide(BigInteger.TEN);
+        }
+        BigInteger replacement = new BigInteger(digits.toString());
+        return unscaledOriginal.signum() < 0 ? replacement.negate() : replacement;
+    }
+
+    private static BigInteger withinTheBracketOf(BigDecimal original, int scale, FieldMapping mapping, BigInteger hash) {
+        List<BigDecimal> bounds = mapping.getBounds();
+        int lastBound = bounds.size() - 1;
+        if (original.compareTo(bounds.get(0)) < 0 || original.compareTo(bounds.get(lastBound)) > 0) {
+            throw new IllegalStateException("field " + mapping.getField() + " contains a value outside the bounds "
+                + bounds + " of its field mapping");
+        }
+        int upper = 1;
+        while (upper < lastBound && original.compareTo(bounds.get(upper)) >= 0) {
+            upper++;
+        }
+        BigInteger lowest = bounds.get(upper - 1).setScale(scale, RoundingMode.CEILING).unscaledValue();
+        BigInteger highest = upper == lastBound
+            ? bounds.get(upper).setScale(scale, RoundingMode.FLOOR).unscaledValue()
+            : bounds.get(upper).setScale(scale, RoundingMode.CEILING).unscaledValue().subtract(BigInteger.ONE);
+        BigInteger count = highest.subtract(lowest).add(BigInteger.ONE);
+        return lowest.add(hash.mod(count));
+    }
+
+    private static Object numberOfTheKindOf(Object original, BigDecimal replacement) {
+        if (original instanceof String) {
+            return replacement.toPlainString();
+        }
+        if (original instanceof BigDecimal) {
+            return replacement;
+        }
+        if (original instanceof Double || original instanceof Float) {
+            return replacement.doubleValue();
+        }
+        BigInteger wholeNumber = replacement.toBigIntegerExact();
+        if (wholeNumber.bitLength() < Integer.SIZE) {
+            return wholeNumber.intValue();
+        }
+        if (wholeNumber.bitLength() < Long.SIZE) {
+            return wholeNumber.longValue();
+        }
+        return wholeNumber;
+    }
 
     public static String obfuscateUsername(ObfuscationContext context, Object username) {
         Objects.requireNonNull(username, "username");

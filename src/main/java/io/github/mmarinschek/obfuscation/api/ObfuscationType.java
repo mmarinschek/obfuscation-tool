@@ -38,6 +38,10 @@ public enum ObfuscationType {
 
     TEL_NUMBER(ObfuscationStrategies::obfuscateTelephoneNumber, false, true),
 
+    NUMBER(ObfuscationStrategies::obfuscateNumber, false, false),
+
+    PATTERN(ObfuscationStrategies::obfuscateByPattern, false, false),
+
     FIXED(ObfuscationStrategies::obfuscateByFixedReplacement, false, false),
 
     NONE((context, input) -> input, false, false);

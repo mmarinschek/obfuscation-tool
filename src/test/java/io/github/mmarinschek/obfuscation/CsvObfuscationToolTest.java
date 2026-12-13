@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -515,6 +516,52 @@ public class CsvObfuscationToolTest {
         inputFile("persons.csv", "id,email\n1,\n2,\n3,max@example.com\n");
         obfuscate(configs);
         assertThat(column(output("persons.csv"), "email")).startsWith(null, null).doesNotContain("max@example.com");
+    }
+
+    @Test
+    public void numbersAndPatterns_inAGroovyConfiguration_giveTheSameReplacementInCsvAndJson() throws IOException {
+        inputFile("staff.csv", "customerNo,salary,bonus\nKD-000017,43500.50,1200\nKD-000018,99000.00,300\n");
+        inputFile("staff.json", "[{\"customerNo\": \"KD-000017\", \"salary\": 43500.50, \"bonus\": 1200}]");
+        Path configuration = directory.resolve("config.groovy");
+        Files.write(configuration, String.join("\n",
+            "import io.github.mmarinschek.obfuscation.api.*",
+            "def staff = { fileName -> new ObfuscationConfig(fileName)",
+            "    .obfuscate(new FieldMapping('customerNo', ObfuscationType.PATTERN).withPattern('KD-######'))",
+            "    .obfuscate(new FieldMapping('salary', ObfuscationType.NUMBER).within(0, 30000, 60000, 100000.5))",
+            "    .obfuscate(new FieldMapping('bonus', ObfuscationType.NUMBER)) }",
+            "new ObfuscationConfigs('seed').addFileConfig(staff('staff.csv')).addFileConfig(staff('staff.json'))",
+            "").getBytes(StandardCharsets.UTF_8));
+
+        ObfuscationTool.loadFromConfigFile(configuration.toString())
+            .obfuscateFiles(inputDirectory.toString(), outputDirectory.toString());
+
+        FileContent csv = output("staff.csv");
+        assertThat(column(csv, "customerNo")).allSatisfy(no -> assertThat(no.toString()).matches("KD-\\d{6}"))
+            .doesNotContain("KD-000017", "KD-000018");
+        assertThat(new BigDecimal(csv.getFieldValueOfRow(0, "salary").toString()))
+            .isBetween(new BigDecimal("30000.00"), new BigDecimal("59999.99"));
+        assertThat(new BigDecimal(csv.getFieldValueOfRow(1, "salary").toString()))
+            .isBetween(new BigDecimal("60000.00"), new BigDecimal("100000.50"));
+        assertThat(csv.getFieldValueOfRow(0, "salary")).asString().matches("\\d{5}\\.\\d{2}");
+        assertThat(csv.getFieldValueOfRow(0, "bonus")).asString().matches("[1-9]\\d{3}");
+        assertThat(csv.getFieldValueOfRow(1, "bonus")).asString().matches("[1-9]\\d{2}");
+
+        String json = new String(Files.readAllBytes(outputDirectory.resolve("staff.json")), StandardCharsets.UTF_8);
+        assertThat(json).contains(
+            "\"customerNo\" : \"" + csv.getFieldValueOfRow(0, "customerNo") + "\"",
+            "\"salary\" : " + csv.getFieldValueOfRow(0, "salary") + ",",
+            "\"bonus\" : " + csv.getFieldValueOfRow(0, "bonus"));
+    }
+
+    @Test
+    public void aNumberFieldWithTextInACsvFile_isRejected() throws IOException {
+        inputFile("staff.csv", "id,salary\n1,43500\n2,n/a\n");
+        ObfuscationConfigs configs = new ObfuscationConfigs("seed").addFileConfig(new ObfuscationConfig("staff.csv")
+            .obfuscate(new FieldMapping("salary", ObfuscationType.NUMBER)));
+
+        assertThatThrownBy(() -> obfuscate(configs))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("salary");
+        assertThat(outputDirectory).doesNotExist();
     }
 
     @Test

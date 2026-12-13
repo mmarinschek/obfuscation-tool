@@ -4,10 +4,14 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import groovy.lang.Closure;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class FieldMapping {
 
@@ -19,6 +23,11 @@ public class FieldMapping {
     private boolean mayMatchNoRow;
     private String contentGroup;
     private List<Country> countries = List.of();
+    private List<BigDecimal> bounds = List.of();
+    private String pattern;
+
+    static final char DIGIT_PLACEHOLDER = '#';
+    static final char LETTER_PLACEHOLDER = '?';
 
     @JsonCreator
     public FieldMapping(@JsonProperty("field") String field,
@@ -65,6 +74,57 @@ public class FieldMapping {
     public FieldMapping contentGroup(String contentGroup) {
         this.contentGroup = Objects.requireNonNull(contentGroup, "contentGroup");
         return this;
+    }
+
+    /**
+     * Bounds for a NUMBER in ascending order. Two bounds are one range, more bounds are several brackets.
+     * The replacement lies in the bracket of the original. A lower bound belongs to its bracket, an upper
+     * bound to the next one, the highest bound to the last bracket.
+     */
+    public FieldMapping within(Number... bounds) {
+        requireType(ObfuscationType.NUMBER, "within");
+        List<BigDecimal> ascendingBounds = Arrays.stream(bounds)
+            .map(bound -> new BigDecimal(bound.toString()))
+            .collect(Collectors.toUnmodifiableList());
+        if (ascendingBounds.size() < 2) {
+            throw new IllegalArgumentException("within needs at least two bounds: " + ascendingBounds);
+        }
+        for (int i = 1; i < ascendingBounds.size(); i++) {
+            if (ascendingBounds.get(i - 1).compareTo(ascendingBounds.get(i)) >= 0) {
+                throw new IllegalArgumentException("the bounds of within must be ascending: " + ascendingBounds);
+            }
+        }
+        this.bounds = ascendingBounds;
+        return this;
+    }
+
+    public List<BigDecimal> getBounds() {
+        return bounds;
+    }
+
+    /**
+     * Pattern for the type PATTERN: # is replaced by a digit, ? by an upper case letter, every other
+     * character is written as it is.
+     */
+    public FieldMapping withPattern(String pattern) {
+        requireType(ObfuscationType.PATTERN, "withPattern");
+        if (pattern.indexOf(DIGIT_PLACEHOLDER) < 0 && pattern.indexOf(LETTER_PLACEHOLDER) < 0) {
+            throw new IllegalArgumentException("the pattern needs at least one " + DIGIT_PLACEHOLDER + " or "
+                + LETTER_PLACEHOLDER + ": '" + pattern + "'");
+        }
+        this.pattern = pattern;
+        return this;
+    }
+
+    public Optional<String> findPattern() {
+        return Optional.ofNullable(pattern);
+    }
+
+    private void requireType(ObfuscationType requiredType, String setting) {
+        if (obfuscationType != requiredType) {
+            throw new IllegalArgumentException(setting + " is only allowed for the type " + requiredType
+                + ", field " + field + " has the type " + obfuscationType);
+        }
     }
 
     public FieldMapping withCountries(Country... countries) {
