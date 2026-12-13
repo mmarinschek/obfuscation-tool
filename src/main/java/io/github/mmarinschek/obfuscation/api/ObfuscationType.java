@@ -26,15 +26,7 @@ public enum ObfuscationType {
 
     COMPANY_NAME_SHORT(ObfuscationStrategies::obfuscateShortCompanyName, false, false),
 
-    REGEX_REPLACE((context, input) -> {
-        String[] parts = input.toString().split("::");
-        if (parts.length != 2) {
-            throw new IllegalArgumentException("Invalid input for regexReplace. Expected format: 'regex::value'");
-        }
-        String regex = parts[0];
-        String value = parts[1];
-        return ObfuscationStrategies.obfuscateWithRegex(context, value, regex);
-    }, false, false),
+    REGEX_REPLACE(ObfuscationStrategies::obfuscateWithRegex, false, false),
 
     TEL_NUMBER(ObfuscationStrategies::obfuscateTelephoneNumber, false, true),
 

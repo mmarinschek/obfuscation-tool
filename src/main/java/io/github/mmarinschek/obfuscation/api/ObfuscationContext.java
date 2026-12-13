@@ -1,10 +1,13 @@
 package io.github.mmarinschek.obfuscation.api;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @SuppressWarnings("UnusedReturnValue")
 public class ObfuscationContext {
@@ -135,6 +138,7 @@ public class ObfuscationContext {
     }
 
     private final Map<FieldNameAndValue, OriginalAndObfuscatedValue> alreadyRegisteredObjectsForUniquenessChecks = new HashMap<>();
+    private final Set<FieldMapping> fieldMappingsWithMatch = Collections.newSetFromMap(new IdentityHashMap<>());
     private final SharedObfuscationState sharedState;
     private final List<Country> defaultCountries;
 
@@ -222,6 +226,14 @@ public class ObfuscationContext {
     public List<Country> countriesForCurrentField() {
         List<Country> countriesOfField = getCurrentFieldMapping().getCountries();
         return countriesOfField.isEmpty() ? defaultCountries : countriesOfField;
+    }
+
+    public void registerMatchOfCurrentFieldMapping() {
+        fieldMappingsWithMatch.add(currentFieldMapping);
+    }
+
+    public boolean hasMatch(FieldMapping fieldMapping) {
+        return fieldMappingsWithMatch.contains(fieldMapping);
     }
 
     public ObfuscationContext registerCurrentCountryKey(String countryKey) {

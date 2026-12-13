@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 public class FieldMapping {
@@ -25,6 +27,7 @@ public class FieldMapping {
     private List<Country> countries = List.of();
     private List<BigDecimal> bounds = List.of();
     private String pattern;
+    private Pattern regex;
 
     static final char DIGIT_PLACEHOLDER = '#';
     static final char LETTER_PLACEHOLDER = '?';
@@ -118,6 +121,24 @@ public class FieldMapping {
 
     public Optional<String> findPattern() {
         return Optional.ofNullable(pattern);
+    }
+
+    /**
+     * Regular expression for the type REGEX_REPLACE. Without groups every match is replaced, with groups
+     * only the text of the groups.
+     */
+    public FieldMapping withRegex(String regex) {
+        requireType(ObfuscationType.REGEX_REPLACE, "withRegex");
+        try {
+            this.regex = Pattern.compile(regex);
+        } catch (PatternSyntaxException e) {
+            throw new IllegalArgumentException("the regular expression of field " + field + " is not valid: " + e.getMessage(), e);
+        }
+        return this;
+    }
+
+    public Optional<Pattern> findRegex() {
+        return Optional.ofNullable(regex);
     }
 
     private void requireType(ObfuscationType requiredType, String setting) {

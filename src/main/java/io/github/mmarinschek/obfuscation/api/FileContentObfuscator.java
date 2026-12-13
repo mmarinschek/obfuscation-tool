@@ -60,6 +60,22 @@ public class FileContentObfuscator {
     }
 
     /**
+     * A value without a match of the expression stays as it is. An expression that matches no value of the
+     * whole file replaced nothing, which is usually a mistake in the expression.
+     */
+    private static void assertEveryExpressionMatchedAValue(List<FieldMapping> fieldMappings, ObfuscationContext context,
+                                                           String fileName) {
+        for (FieldMapping mapping : fieldMappings) {
+            if (mapping.getObfuscationType() == ObfuscationType.REGEX_REPLACE && !mapping.isMayMatchNoRow()
+                && !context.hasMatch(mapping)) {
+                throw new IllegalStateException("The expression of " + mapping + " matched no value of file " + fileName
+                    + ", so nothing of this field was replaced. Correct the expression, or call mayMatchNoRow() on the"
+                    + " field mapping if the file can be without a match.");
+            }
+        }
+    }
+
+    /**
      * A field with conditions must have a matching mapping for every row that has a value. Otherwise a row
      * that nobody thought of would keep its original value. Rows that are to keep their value need a mapping
      * of type NONE. The message does not contain the value.
@@ -138,6 +154,7 @@ public class FileContentObfuscator {
 
         if (!dataList.isEmpty()) {
             assertEveryConditionMatchedARow(fieldMappings, appliedMappings, fileContent.getFileName());
+            assertEveryExpressionMatchedAValue(fieldMappings, context, fileContent.getFileName());
         }
         if (firstRowWithoutMatchingCondition != null) {
             throw new IllegalStateException(firstRowWithoutMatchingCondition);

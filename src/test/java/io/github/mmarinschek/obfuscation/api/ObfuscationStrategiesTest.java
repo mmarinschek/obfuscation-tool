@@ -194,27 +194,11 @@ public class ObfuscationStrategiesTest {
     }
 
     @Test
-    public void testObfuscateWithRegex() {
-        String input = "email: test@example.com";
-        String regex = "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}";
-
-        // Input format for regex replace is "regex::value"
-        String obfuscatedInput = ObfuscationStrategies.obfuscateWithRegex(ObfuscationContext.empty(), input, regex);
-
-        // Ensure the email is obfuscated
-        assertThat(input).isNotEqualTo(obfuscatedInput);
-        assertThat(obfuscatedInput).doesNotContain("test@example.com");
-
-        assertThat(obfuscatedInput).startsWith("email: ");
-    }
-
-    @Test
     public void testEnumObfuscation() {
         String email = "user@domain.com";
         String firstName = "Max";
         String lastName = "Müller";
         String companyName = "BigCorp";
-        String regexInput = "[a-zA-Z]+::ThisIsMyEmail@example.com";
 
         ObfuscationContext context = ObfuscationContext.empty();
 
@@ -222,7 +206,6 @@ public class ObfuscationStrategiesTest {
         assertThat(firstName).isNotEqualTo(ObfuscationType.FIRST_NAME.obfuscate(context, firstName));
         assertThat(lastName).isNotEqualTo(ObfuscationType.LAST_NAME.obfuscate(context, lastName));
         assertThat(companyName).isNotEqualTo(ObfuscationType.COMPANY_NAME.obfuscate(context, companyName));
-        assertThat(regexInput).isNotEqualTo(ObfuscationType.REGEX_REPLACE.obfuscate(context, regexInput));
     }
 
     @Test

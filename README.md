@@ -14,7 +14,7 @@ The same input value and seed always produce the same output value, in every fil
 - Derives every replacement from an HMAC-SHA256 of the original value and a seed. A person who appears in three
   files gets the same synthetic name in all three, so references between files stay intact.
 - Limits each replacement to the longest original value of that field, so the result still fits the column
-  width of the system it is imported into. `USERNAME` and `REGEX_REPLACE` are exceptions, see Obfuscation types.
+  width of the system it is imported into. `USERNAME` and `PATTERN` are exceptions, see Obfuscation types.
 - Applies a mapping only to rows that match a condition (`setApplyIf`), for example when one `value` column
   contains phone numbers in some rows and emails in others. The conditions of a field must cover every row
   that has a value in it, see Conditions.
@@ -237,7 +237,7 @@ that uses `countryFrom` with a field of the same content. Rows without a value i
 | `STREET_NO` | Up to 3 digits |
 | `ZIP_CODE` | Zip code in the format of the country, for example `1234`, `12-345` or `1234 AB`. A numeric original stays numeric |
 | `TEL_NUMBER` | `+`, the calling code of the country and digits, at most 15 digits |
-| `REGEX_REPLACE` | Hash of the part that matches a regular expression. The value itself must have the form `regex::value`, so the type is of little use in a configuration. A value without a match stays unchanged |
+| `REGEX_REPLACE` | Replaces the parts of a text that match a regular expression and keeps the rest, see Parts of a text |
 | `NUMBER` | Another number with the digit count, decimals and sign of the original, or a number in the bracket of the original, see Numbers and patterns |
 | `PATTERN` | Text in a configured format, for example `KD-######`, see Numbers and patterns |
 | `FIXED` | Constant or the result of a closure |
@@ -276,6 +276,27 @@ new ObfuscationConfig("staff.json")
 - For a field that contains numbers in a JSON file, the pattern must consist of `#` only.
 
 Both types give the same replacement for the same original and seed, in every file.
+
+## Parts of a text
+
+`REGEX_REPLACE` replaces numbers or codes inside a longer text, for example in a remark column:
+
+```groovy
+.obfuscate(new FieldMapping("remark", ObfuscationType.REGEX_REPLACE).withRegex("\\d{4,}"))
+```
+
+`Invoice for ACME, ref 4711` becomes for example `Invoice for ACME, ref 8302`.
+
+- Every match in a value is replaced. If the expression has groups, only the text of the groups is replaced:
+  `ref (\d+) of customer (\d+)` replaces the two numbers and keeps the words.
+- A digit is replaced by a digit, a letter from a to z by a letter of the same case. Every other character
+  stays, so the length and the format are kept.
+- The replacement is derived from the replaced text and the seed. The same number gets the same replacement in
+  every value and every file. It is not the replacement that `NUMBER` or `PATTERN` give for the same original.
+- A value without a match stays as it is. The obfuscation fails if the expression matches no value of a file
+  that has rows; `mayMatchNoRow()` on the field mapping allows that.
+- The type is for text. A field with numbers in a JSON file is rejected, use `NUMBER` for it.
+- An expression finds what has a fixed form. It does not find names in free text.
 
 ## License
 

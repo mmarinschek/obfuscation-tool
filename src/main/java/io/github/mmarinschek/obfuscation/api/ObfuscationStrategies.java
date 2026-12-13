@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -113,8 +114,6 @@ public class ObfuscationStrategies {
 
     @SuppressWarnings("unused")
     public static String obfuscateCompanyName(ObfuscationContext context, Object companyName) {
-        //keep this around for reference - this is how we could encode stuff which does not have to be readable
-        //return hashToHex(companyName);
         String original = Objects.requireNonNull(companyName, "companyName").toString();
 
         String firstName = getSyntheticName(context, "companyFirstName:" + original, SyntheticNames.FIRST_NAMES);
@@ -176,15 +175,70 @@ public class ObfuscationStrategies {
         return obfuscatedCompanyName.substring(0, 10);
     }
 
-    public static String obfuscateWithRegex(ObfuscationContext context, Object value, String regex) {
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(value.toString());
-        if (matcher.find()) {
-            String matchedSubstring = matcher.group();
-            String obfuscatedSubstring = hashToHex(context, matchedSubstring);
-            return value.toString().replace(matchedSubstring, obfuscatedSubstring);
+    /**
+     * Replaces the text that the expression of the field mapping matches: every match, or the groups of
+     * every match if the expression has groups. A digit becomes a digit and a letter a letter of the same
+     * case, chosen by the hash of the replaced text, so the same text gets the same replacement in every
+     * value. Other characters and the text outside the matches stay.
+     */
+    public static String obfuscateWithRegex(ObfuscationContext context, Object value) {
+        String field = context.getCurrentFieldMapping().getField();
+        Pattern regex = context.getCurrentFieldMapping().findRegex().orElseThrow(() -> new IllegalStateException(
+            "field " + field + " has the type REGEX_REPLACE and needs an expression, set it with withRegex"));
+        if (!(value instanceof String)) {
+            throw new IllegalArgumentException("field " + field + " has the type REGEX_REPLACE, but contains a value of"
+                + " the type " + value.getClass().getSimpleName() + " and not text");
         }
-        return cutToMaxLength(value.toString(), context.maxLengthForCurrentField());
+        String text = (String) value;
+        BitSet toReplace = positionsToReplace(regex.matcher(text));
+        if (toReplace.isEmpty()) {
+            return text;
+        }
+        context.registerMatchOfCurrentFieldMapping();
+
+        StringBuilder result = new StringBuilder(text);
+        for (int start = toReplace.nextSetBit(0); start >= 0; ) {
+            int end = toReplace.nextClearBit(start);
+            result.replace(start, end, sameKindOfCharacters(context, text.substring(start, end)));
+            start = toReplace.nextSetBit(end);
+        }
+        return result.toString();
+    }
+
+    private static BitSet positionsToReplace(Matcher matcher) {
+        BitSet positions = new BitSet();
+        while (matcher.find()) {
+            if (matcher.groupCount() == 0) {
+                positions.set(matcher.start(), matcher.end());
+            }
+            for (int group = 1; group <= matcher.groupCount(); group++) {
+                if (matcher.start(group) >= 0) {
+                    positions.set(matcher.start(group), matcher.end(group));
+                }
+            }
+        }
+        return positions;
+    }
+
+    private static String sameKindOfCharacters(ObfuscationContext context, String text) {
+        BigInteger hash = computeHmacHash("regex:" + text, context.getHashSeed());
+        BigInteger letterCount = BigInteger.valueOf(LOWERCASE_CHARS.length());
+        StringBuilder result = new StringBuilder();
+        for (char character : text.toCharArray()) {
+            if (character >= '0' && character <= '9') {
+                result.append(hash.mod(BigInteger.TEN).intValue());
+                hash = hash.divide(BigInteger.TEN);
+            } else if (character >= 'a' && character <= 'z') {
+                result.append(LOWERCASE_CHARS.charAt(hash.mod(letterCount).intValue()));
+                hash = hash.divide(letterCount);
+            } else if (character >= 'A' && character <= 'Z') {
+                result.append(Character.toUpperCase(LOWERCASE_CHARS.charAt(hash.mod(letterCount).intValue())));
+                hash = hash.divide(letterCount);
+            } else {
+                result.append(character);
+            }
+        }
+        return result.toString();
     }
 
     public static Object obfuscateByFixedReplacement(ObfuscationContext context, Object value) {
@@ -485,10 +539,5 @@ public class ObfuscationStrategies {
 
     private static String cutToMaxLength(String str, int maxLength) {
         return str.length() > maxLength ? str.substring(0, maxLength) : str;
-    }
-
-    private static String hashToHex(ObfuscationContext context, String input) {
-        BigInteger hashInt = computeHmacHash(input, context.getHashSeed());
-        return hashInt.toString(16);  // Convert BigInteger to hex string
     }
 }
