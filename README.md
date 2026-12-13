@@ -1,5 +1,7 @@
 # obfuscation-tool
 
+[![build](https://github.com/mmarinschek/obfuscation-tool/actions/workflows/build.yml/badge.svg)](https://github.com/mmarinschek/obfuscation-tool/actions/workflows/build.yml)
+
 A Java library that replaces personal and business data in JSON and CSV exports with synthetic values.
 The same input value and seed always produce the same output value, in every file and in every run.
 
@@ -44,13 +46,47 @@ The same input value and seed always produce the same output value, in every fil
 - The country of a row depends on all its address fields together. The same original city can therefore become
   different cities in different rows. `countryFrom` changes that, see Countries.
 
+## Installation
+
+The library is built from the release tags by [JitPack](https://jitpack.io/#mmarinschek/obfuscation-tool).
+Add the repository and the dependency to the `pom.xml`:
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
+<dependency>
+    <groupId>com.github.mmarinschek</groupId>
+    <artifactId>obfuscation-tool</artifactId>
+    <version>v0.1.0</version>
+</dependency>
+```
+
+Gradle:
+
+```groovy
+repositories {
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    implementation 'com.github.mmarinschek:obfuscation-tool:v0.1.0'
+}
+```
+
+Requires Java 11 or later.
+
 ## Build
 
 ```
-mvn clean test
+mvn clean verify
 ```
 
-Requires Java 11 or later and Maven.
+Requires Java 11 or later and Maven. The build runs on GitHub for Java 11, 17 and 21.
 
 ## Usage
 
