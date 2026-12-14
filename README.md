@@ -56,14 +56,14 @@ The library is on Maven Central.
 <dependency>
     <groupId>io.github.mmarinschek</groupId>
     <artifactId>obfuscation-tool</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
 Gradle:
 
 ```groovy
-implementation 'io.github.mmarinschek:obfuscation-tool:0.2.0'
+implementation 'io.github.mmarinschek:obfuscation-tool:0.3.0'
 ```
 
 Requires Java 11 or later. The Java package is `io.github.mmarinschek.obfuscation`.
